@@ -17,31 +17,65 @@ env:
   IMAGE: ${{ vars.OCIR_REGISTRY }}/${{ vars.OCIR_NAMESPACE }}/nexus-ai
 
 jobs:
+  # Verifica se os secrets/variables do deploy existem (deploy/README.md, passo 10).
+  # Sem eles, os jobs de deploy são pulados com um aviso em vez de falhar.
+  config:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      pronto: ${{ steps.verificar.outputs.pronto }}
+    steps:
+      - id: verificar
+        env:
+          OCIR_REGISTRY: ${{ vars.OCIR_REGISTRY }}
+          OCIR_NAMESPACE: ${{ vars.OCIR_NAMESPACE }}
+          OCI_REGION: ${{ vars.OCI_REGION }}
+          OCI_DOCUMENTS_BUCKET: ${{ vars.OCI_DOCUMENTS_BUCKET }}
+          OCIR_USERNAME: ${{ secrets.OCIR_USERNAME }}
+          OCIR_AUTH_TOKEN: ${{ secrets.OCIR_AUTH_TOKEN }}
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+        run: |
+          faltando=""
+          for nome in OCIR_REGISTRY OCIR_NAMESPACE OCI_REGION OCI_DOCUMENTS_BUCKET                       OCIR_USERNAME OCIR_AUTH_TOKEN OCI_USER_OCID OCI_TENANCY_OCID                       OCI_FINGERPRINT OCI_PRIVATE_KEY VM_HOST VM_SSH_KEY; do
+            [ -z "${!nome}" ] && faltando="$faltando $nome"
+          done
+          if [ -n "$faltando" ]; then
+            echo "::warning title=Deploy pulado::Configure em Settings > Secrets and variables > Actions:$faltando"
+            echo "pronto=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "pronto=true" >> "$GITHUB_OUTPUT"
+          fi
+
   testes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
         with:
           version: "0.13.6"
       - run: uv sync --frozen --extra oci
       - run: uv run pytest
 
   imagem:
-    needs: testes
-    if: github.event_name != 'pull_request'
+    needs: [config, testes]
+    if: needs.config.outputs.pronto == 'true'
     # Runner ARM nativo: a VM Ampere A1 é arm64 e emular o build seria lento.
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ${{ vars.OCIR_REGISTRY }}
           # Formato completo, ex.: <namespace>/<usuario> ou <namespace>/<dominio>/<usuario>.
           username: ${{ secrets.OCIR_USERNAME }}
           password: ${{ secrets.OCIR_AUTH_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/arm64
@@ -53,11 +87,11 @@ jobs:
           cache-to: type=gha,mode=max
 
   documentos:
-    needs: testes
-    if: github.event_name != 'pull_request'
+    needs: [config, testes]
+    if: needs.config.outputs.pronto == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configurar OCI CLI
         env:
           OCI_USER: ${{ secrets.OCI_USER_OCID }}
@@ -93,9 +127,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: producao
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Copiar compose e Caddyfile para a VM
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VM_HOST }}
           username: ubuntu
@@ -104,7 +138,7 @@ jobs:
           target: nexus-ai
           strip_components: 1
       - name: Atualizar o container
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.VM_HOST }}
           username: ubuntu
