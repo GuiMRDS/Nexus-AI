@@ -269,11 +269,10 @@ Eles usam modelos, coleções e LLM falsos, e nenhum chama a Groq ou baixa model
 
 Histórico de execuções:
 - **2026-10-29:** 93/93 passaram.
-- **2026-11-04, máquina Windows de desenvolvimento:** a coleta de `tests/test_agent.py` falha e `test_maintenance.py::test_usando_modelo_restaura_variavel` também falha, com `ImportError: DLL load failed while importing ormsgpack: Uma política de Controle de Aplicativo bloqueou este arquivo`.
-  - O `ormsgpack` é dependência do LangGraph, e o bloqueio vem da política do Windows (Smart App Control/WDAC). É um problema **do ambiente, não do código**.
-  - Com `--ignore=tests/test_agent.py`, 84 de 85 passam.
-  - O mesmo bloqueio impede a API de responder perguntas nessa máquina.
-  - Soluções possíveis: liberar a DLL ou desativar o Smart App Control, rodar no WSL/Docker, ou confiar no CI (Linux).
+- **2026-11-04, máquina Windows de desenvolvimento:** a política de Controle de Aplicativo do Windows (Smart App Control/WDAC) bloqueia a DLL do `ormsgpack`, uma dependência do LangGraph (`ImportError: DLL load failed while importing ormsgpack`).
+  - Antes da correção, isso quebrava `tests/test_agent.py` e `test_maintenance.py::test_usando_modelo_restaura_variavel`, porque `agents/agent.py` importava LangChain/LangGraph no topo do módulo.
+  - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
+  - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.
@@ -308,7 +307,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 9. As mensagens de commit são genéricas (`#`), então o histórico do Git não documenta a evolução.
 
 ### Próximas etapas sugeridas
-1. Resolver o bloqueio do `ormsgpack` no ambiente local ou passar a usar WSL/Docker.
+1. Resolver o bloqueio do `ormsgpack` no ambiente local (a API real depende dele) ou passar a usar WSL/Docker.
 2. Rodar `avaliar_modelos.py` com o modelo atual, ampliar `perguntas.jsonl` e recalibrar `NEXUS_MIN_RELEVANCE`.
 3. Decidir entre o PDF e o Markdown do FAQ e avaliar se o inventário e o plano de coleta devem sair do índice.
 4. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.

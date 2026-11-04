@@ -1,10 +1,6 @@
 from functools import lru_cache
 from uuid import uuid4
 
-from langchain.agents import create_agent
-from langchain_groq import ChatGroq
-from langgraph.checkpoint.memory import InMemorySaver
-
 from agents.contacts import carregar_contatos
 from agents.validation import RespostaGerada, filtrar_por_relevancia, validar_resposta
 from nexus_ai.config import get_groq_api_key, get_groq_model, get_min_relevance
@@ -16,7 +12,16 @@ RESPOSTA_NAO_ENCONTRADA = "Não encontrei essa informação nos documentos dispo
 
 @lru_cache(maxsize=1)
 def get_agent():
-    """Cria o agente uma única vez por processo."""
+    """Cria o agente uma única vez por processo.
+
+    LangChain/LangGraph são importados aqui, e não no topo do módulo, para que
+    o restante do agente (recuperação, validação, fallback) possa ser importado
+    e testado sem carregar o LLM nem as extensões nativas do LangGraph.
+    """
+    from langchain.agents import create_agent
+    from langchain_groq import ChatGroq
+    from langgraph.checkpoint.memory import InMemorySaver
+
     model = ChatGroq(
         model=get_groq_model(),
         api_key=get_groq_api_key(),
