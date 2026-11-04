@@ -1,173 +1,145 @@
-# Nexus_IA — Embeddings e Busca Vetorial
+# Nexus-AI
 
-Esta etapa adiciona a indexação vetorial ao Nexus_IA, permitindo transformar trechos de documentos (_chunks_) em embeddings e realizar buscas por similaridade semântica. A busca lexical existente continua disponível.
+Assistente de IA que responde perguntas sobre uma base de documentos usando **RAG** (*Retrieval-Augmented Generation*). Ele só responde com base nos documentos indexados, sempre cita as fontes e, quando não encontra a informação, diz isso e indica a área responsável.
 
-## 🚀 Funcionalidades
+A base de demonstração é a documentação de um SaaS fictício chamado **Nexus_IA**: planos e preços, FAQ de suporte, funcionalidades, política de privacidade e termos de uso. Todos os valores e contatos são demonstrativos.
 
-- **Geração de embeddings:** transforma os textos dos chunks em vetores numéricos.
-- **Modelo multilíngue:** utiliza o `paraphrase-multilingual-MiniLM-L12-v2`, compatível com textos em português.
-- **Armazenamento vetorial:** utiliza o ChromaDB para persistir embeddings e metadados localmente.
-- **Busca semântica:** recupera trechos relacionados ao significado da consulta, mesmo quando as palavras utilizadas são diferentes.
-- **Filtros por metadados:** permite filtrar resultados por categoria, arquivo de origem e outros metadados disponíveis.
-- **Indexação de documentos:** permite indexar um arquivo ou um diretório inteiro.
-- **Persistência local:** mantém o índice salvo entre execuções da aplicação.
+> Projeto de portfólio com foco em IA aplicada, arquitetura modular e boas práticas: testes automatizados, controle de alucinação, monitoramento e deploy em nuvem.
 
-## 🛠️ Tecnologias utilizadas
+## ✨ Funcionalidades
 
-- Python
-- Sentence Transformers
-- ChromaDB
-- Pytest
-- Pipeline de processamento de documentos do Nexus_IA
+- **Ingestão de vários formatos:** PDF (com OCR para páginas escaneadas), DOCX, XLSX/XLSM, PPTX, Markdown, CSV, JSON, HTML e TXT.
+- **Busca semântica multilíngue:** embeddings com `paraphrase-multilingual-MiniLM-L12-v2` no ChromaDB.
+- **Reranqueamento:** os 20 candidatos da busca vetorial são reordenados por um cross-encoder (`mmarco-mMiniLMv2-L12-H384-v1`), e os 5 melhores viram contexto.
+- **Controle de alucinação:**
+  - limiar mínimo de relevância;
+  - saída estruturada do LLM;
+  - validação determinística das citações e dos números (preços, prazos, limites);
+  - uma nova tentativa quando a validação falha, e depois fallback.
+- **Fontes rastreáveis:** arquivo, seção, página/linhas, área e data de atualização vêm dos metadados reais, nunca do texto do modelo.
+- **Conversa com contexto:** perguntas de continuação ("e quantos membros ele permite?") usam os últimos 3 turnos.
+- **Formatação por canal:** `chat` (Markdown), `email` ou `texto` (Teams/Slack).
+- **Chat web** sem build:
+  - indicação clara de que o interlocutor é um agente de IA;
+  - fontes de cada resposta;
+  - feedback 👍/👎 com motivos;
+  - tema claro/escuro e painel de qualidade.
+- **Manutenção contínua:** sincronização incremental do índice, curadoria de documentos, métricas de qualidade e avaliação comparativa de modelos.
+- **Deploy na Oracle Cloud:** Docker arm64, VM Always Free, Caddy (HTTPS), OCI Vault, Object Storage e CI/CD com GitHub Actions.
 
-## 📁 Arquivos adicionados
+## 🧭 Como funciona
 
 ```text
-src/
-└── processing/
-    ├── __init__.py
-    └── store/
-        ├── embeddings.py
-        ├── indexing.py
-        └── vector_store.py
-
-scripts/
-└── index_documents.py
-
-tests/
-├── test_embeddings.py
-└── test_vector_store.py
+            INDEXAÇÃO                                       CONSULTA
+ data/documents/<área>/arquivo                 pergunta (+ histórico da sessão)
+        │                                                   │
+        ▼                                                   ▼
+ extração (formato, OCR)                 embedding → ChromaDB (20 candidatos)
+        │                                                   │
+        ▼                                                   ▼
+ limpeza (cabeçalhos/rodapés,            reranqueamento (cross-encoder) → top 5
+ números de página, Markdown)                               │
+        │                                                   ▼
+        ▼                                   score ≥ NEXUS_MIN_RELEVANCE? ── não ─▶ fallback
+ chunks (≤ 1000 caracteres, 100 de                          │ sim                 (contatos)
+ sobreposição, sem cruzar páginas)                          ▼
+        │                                    LLM na Groq (saída estruturada)
+        ▼                                                   │
+ embeddings + metadados ──▶ ChromaDB                        ▼
+                                             validação de citações e números
+                                              ├─ falhou → gera de novo 1× → fallback
+                                              └─ ok → fontes dos metadados + formatação
 ```
 
-Também são necessárias atualizações nas dependências do projeto e no `.gitignore`.
+## 🛠️ Tecnologias
+
+| Camada | Tecnologia |
+| --- | --- |
+| Linguagem e ambiente | Python 3.13 (mínimo 3.11), [uv](https://docs.astral.sh/uv/) |
+| API e interface | FastAPI, Uvicorn, HTML/CSS/JS puros |
+| LLM | Groq via LangChain (`create_agent` + `langchain-groq`), modelo padrão `openai/gpt-oss-120b` |
+| Recuperação | Sentence Transformers (embeddings e cross-encoder), ChromaDB |
+| Extração | pypdf, pytesseract + pdf2image, python-docx, openpyxl, python-pptx, BeautifulSoup |
+| Dados e validação | Pydantic, SQLite (monitoramento) |
+| Testes | pytest, httpx |
+| Infraestrutura | Docker, Docker Compose, Caddy, Oracle Cloud (OCIR, Compute A1, Vault, Object Storage), GitHub Actions |
+
+## 📁 Estrutura
+
+```text
+Nexus-AI/
+├── data/
+│   ├── documents/              # base de conhecimento (subpasta = área/categoria)
+│   │   ├── comercial/          # 04_planos_precos.csv
+│   │   ├── privacidade-legal/  # 03_politica_privacidade.md, 05_termos_de_uso.docx
+│   │   ├── produto/            # 01_base_conhecimento.md
+│   │   ├── suporte/            # 02_faq_suporte.md e .pdf
+│   │   ├── 05_inventario_documental.csv   # usado pela curadoria
+│   │   ├── 06_plano_coleta_organizacao.md
+│   │   └── 07_contatos_areas.md           # usado no fallback
+│   ├── avaliacao/perguntas.jsonl          # conjunto de avaliação de modelos
+│   ├── vector_store/           # índice ChromaDB + manifest.json (gerado, fora do Git)
+│   └── monitoring/nexus.db     # interações e feedback (gerado, fora do Git)
+├── src/
+│   ├── agents/                 # agente, validação, contatos, formatação
+│   ├── nexus_ai/               # API, config, schemas, monitoramento, OCI, chat web
+│   ├── processing/             # extração, limpeza, chunking, recuperação
+│   │   └── store/              # embeddings, ChromaDB, reranker, indexação, sync
+│   └── maintenance/            # curadoria e avaliação de modelos
+├── scripts/                    # CLIs de indexação, sync, curadoria, qualidade, avaliação
+├── tests/                      # 93 testes (pytest)
+├── deploy/                     # compose, Caddyfile, cloud-init e guia da OCI
+├── Dockerfile
+└── .github/workflows/deploy.yml
+```
 
 ## ⚙️ Instalação
 
-### Com uv
-
-Adicione as dependências abaixo ao `pyproject.toml` existente:
-
-```toml
-"sentence-transformers",
-"chromadb",
-```
-
-Depois, atualize o ambiente:
+Pré-requisitos: Python 3.11+ e [uv](https://docs.astral.sh/uv/). Para OCR de PDFs escaneados, instale também o Tesseract (com o pacote de português) e o Poppler. Sem eles, use `--no-ocr`.
 
 ```bash
-uv lock
 uv sync
 ```
 
-### Com pip
+Crie um arquivo `.env` na raiz:
 
-Instale as dependências do arquivo `requirements.txt`:
+```dotenv
+GROQ_API_KEY=sua_chave_aqui
+# GROQ_MODEL=openai/gpt-oss-120b
+```
+
+Na primeira execução, os modelos de embeddings e de reranqueamento são baixados do Hugging Face.
+
+> O `requirements.txt` é legado e lista pacotes que não são usados. A fonte das dependências é o `pyproject.toml` (com versões travadas no `uv.lock`).
+
+## ▶️ Uso
+
+### 1. Indexar os documentos
 
 ```bash
-pip install -r requirements.txt
+uv run python scripts/index_documents.py                    # data/documents, recursivo
+uv run python scripts/index_documents.py ./outra_pasta --no-recursive --no-ocr
 ```
 
-Na primeira execução, o Sentence Transformers poderá baixar o modelo de embeddings, dependendo do cache disponível e da conexão com a internet.
+A primeira subpasta vira a categoria do documento (`suporte`, `comercial`, `produto`, `privacidade-legal`); arquivos na raiz ficam como `geral`. Reindexar um arquivo substitui os trechos antigos dele. Com a base atual, a indexação gera 9 arquivos e 88 trechos.
 
-## 📚 Indexação de documentos
-
-Coloque os documentos que deseja indexar no diretório `data/documents/`.
-
-Para indexar todos os documentos suportados, incluindo os encontrados em subdiretórios, execute:
+### 2. Subir a API e o chat
 
 ```bash
-uv run python scripts/index_documents.py
+uv run uvicorn nexus_ai.api:app --host 0.0.0.0 --port 8000
 ```
 
-Para indicar outro diretório:
+- Chat web: `http://localhost:8000/`
+- Documentação interativa: `http://localhost:8000/docs`
 
-```bash
-uv run python scripts/index_documents.py ./meus_documentos
-```
+A primeira pergunta leva cerca de 20 s, por causa do carregamento dos modelos; as seguintes, cerca de 2 s.
 
-Para desativar a busca em subdiretórios:
-
-```bash
-uv run python scripts/index_documents.py ./meus_documentos --no-recursive
-```
-
-Para desativar o OCR durante o processamento:
-
-```bash
-uv run python scripts/index_documents.py ./meus_documentos --no-ocr
-```
-
-O comando apresenta um resumo com os arquivos encontrados, os arquivos indexados, a quantidade de chunks processados e eventuais erros.
-
-## 🔎 Exemplo de busca semântica
-
-```python
-from processing.store.vector_store import VectorStore
-
-vector_store = VectorStore()
-
-resultados = vector_store.search(
-    "Como faço para redefinir minha senha?",
-    limit=5,
-)
-
-for resultado in resultados:
-    print("Texto:", resultado.text)
-    print("Metadados:", resultado.metadata)
-    print("Distância:", resultado.distance)
-```
-
-### Busca com filtro por metadados
-
-```python
-resultados = vector_store.search(
-    "Informações sobre atendimento",
-    limit=5,
-    where={"category": "suporte"},
-)
-```
-
-O filtro depende dos metadados efetivamente armazenados nos documentos indexados.
-
-## 🧭 Camada de recuperação (RAG)
-
-Além da busca vetorial direta, o `Retriever` (`src/processing/retrieval.py`) encapsula o fluxo completo de recuperação usado pelo RAG:
-
-1. Transforma a pergunta em embedding com o mesmo modelo usado na indexação.
-2. Busca os `candidate_limit` trechos mais próximos semanticamente no ChromaDB, já aplicando o filtro de metadados (`where`).
-3. Reordena os candidatos com um cross-encoder (`Reranker`, em `src/processing/store/reranker.py`), que avalia a pergunta completa junto de cada trecho.
-4. Devolve os `limit` trechos mais relevantes após o reranqueamento.
-
-```python
-from processing.retrieval import Retriever, montar_contexto_vetorial
-
-retriever = Retriever()
-passagens = retriever.retrieve(
-    "Quantos dias de férias eu tenho?",
-    limit=5,
-    candidate_limit=20,
-)
-
-contexto = montar_contexto_vetorial(passagens)
-```
-
-O modelo de reranqueamento padrão é o `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (multilíngue, inclui português) e pode ser trocado pela variável `NEXUS_RERANKER_MODEL`. Essa é a camada usada pelo agente, descrita a seguir.
-
-## ✅ Geração e validação de respostas
-
-O agente (`src/agents/agent.py`) responde somente com base nos trechos recuperados e sempre indica as fontes:
-
-1. **Limiar de confiança:** trechos com score do reranker abaixo de `NEXUS_MIN_RELEVANCE` (padrão `-3.5`) são descartados. Se nenhum sobrar, o LLM nem é chamado.
-2. **Geração:** o LLM recebe a pergunta e os trechos numerados (`[Documento N]`) e devolve a resposta, se encontrou a informação e quais documentos citou.
-3. **Validação de consistência:** a resposta precisa citar documentos existentes, e todo número dela (preços, limites, prazos) precisa aparecer nos documentos citados. Se falhar, o LLM gera de novo uma vez; se falhar outra vez, o agente usa o fallback.
-4. **Fontes:** montadas a partir dos metadados reais dos trechos — arquivo, seção, página/linhas, área e data de atualização.
-5. **Fallback:** "Não encontrei essa informação nos documentos disponíveis.", seguido dos contatos das áreas de `data/documents/07_contatos_areas.md`.
-6. **Formatação por canal:** a API devolve `resposta_formatada` para `chat` (Markdown), `email` ou `texto` (Teams/Slack sem Markdown).
+### 3. Perguntar pela API
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/perguntar \
   -H "Content-Type: application/json" \
-  -d '{"pergunta": "Quanto custa o plano Pro?", "canal": "chat"}'
+  -d '{"pergunta": "Quanto custa o plano Pro?", "canal": "chat", "historico": []}'
 ```
 
 ```json
@@ -184,97 +156,80 @@ curl -X POST http://localhost:8000/api/v1/perguntar \
   ],
   "usou_rag": true,
   "encontrou_resposta": true,
-  "resposta_formatada": "R$ 79,90 por organização/mês (valor fictício de demonstração).\n\n**Fontes**\n1. 02_faq_suporte.md — Qual é o preço do plano Pro? · atualizado em 2026-10-21"
+  "resposta_formatada": "R$ 79,90 por organização/mês ...\n\n**Fontes**\n1. 02_faq_suporte.md — Qual é o preço do plano Pro? · atualizado em 2026-10-21",
+  "interacao_id": "3f2c..."
 }
 ```
 
-## 💬 Interface web (chat)
+### Endpoints
 
-A API serve um chat web em `http://localhost:8000/`, sem build e sem dependências extras (HTML, CSS e JS em `src/nexus_ai/web/`):
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/` | Chat web |
+| `GET` | `/health` | Health check (não chama o LLM) |
+| `POST` | `/api/v1/perguntar` | `pergunta`, `canal` (`chat`/`email`/`texto`), `historico` (só os 3 últimos turnos são usados). Devolve a resposta, as fontes e o `interacao_id` |
+| `POST` | `/api/v1/feedback` | `interacao_id`, `avaliacao` (`positivo`/`negativo`), `motivo` opcional. Responde 204, ou 404 se a interação não existir |
+| `GET` | `/api/v1/metricas?dias=30` | Taxa de perguntas sem resposta, feedback, latência média/p95, lacunas da base e respostas mal avaliadas |
+| `GET` | `/api/v1/curadoria` | Documentos com revisão vencida, em rascunho, alterados após a revisão ou sem inventário |
 
-```bash
-uv run uvicorn nexus_ai.api:app --host 0.0.0.0 --port 8000
-```
+Erros de configuração (ex.: sem chave da Groq) devolvem `503`, e falhas do provedor de IA devolvem `502`, sem detalhes internos. Os dois casos ficam registrados no monitoramento.
 
-- **Indicação de IA:** selo "Agente de IA · não é uma pessoa" no topo, rótulo em cada resposta e aviso no campo de pergunta.
-- **Fontes:** cada resposta lista os documentos usados (arquivo, seção, página/linhas, área e data de atualização).
-- **Feedback:** 👍/👎 em cada resposta; no 👎, motivos rápidos (incorreta, incompleta, fonte errada…) e comentário opcional.
-- **Histórico da sessão:** a conversa fica salva na aba (`sessionStorage`). As 3 últimas trocas respondidas vão no campo `historico` de `/api/v1/perguntar`, então perguntas de continuação ("e quantos membros ele permite?") funcionam.
-- **Painel de qualidade:** métricas, lacunas na base, respostas mal avaliadas e pendências de curadoria.
-- Tema claro/escuro e layout para celular. O visual combina as referências de `design-system/`.
+> ⚠️ `/api/v1/metricas` e `/api/v1/curadoria` expõem as perguntas dos usuários e não têm autenticação na aplicação. No deploy, o Caddy exige login nessas rotas. Em outros ambientes, restrinja o acesso.
 
-Para Teams ou Slack, o mesmo endpoint já devolve `resposta_formatada` com `canal: "texto"`.
-
-## 🔧 Manutenção contínua
+## 🔧 Manutenção
 
 | Rotina | Comando | O que faz |
 | --- | --- | --- |
-| Atualização de documentos | `uv run python scripts/sync_documents.py` | Reindexa só os arquivos novos ou alterados (hash em `data/vector_store/manifest.json`) e remove do índice os arquivos apagados. `--intervalo 60` repete a cada 60 min; sem a opção, roda uma vez (para cron/Agendador de Tarefas). |
-| Sincronização dentro da API | `NEXUS_SYNC_INTERVALO_MIN=60` | Faz o mesmo em segundo plano no processo da API, usando o mesmo índice que responde as perguntas. |
-| Curadoria de conteúdo | `uv run python scripts/curadoria.py` | Cruza `05_inventario_documental.csv` com os arquivos e lista, por responsável, revisões vencidas (`NEXUS_CURADORIA_PRAZO_DIAS`, padrão 90), documentos em rascunho, arquivos alterados após a revisão e arquivos sem inventário. Termina com código 1 quando há pendências. |
-| Monitoramento de qualidade | `uv run python scripts/relatorio_qualidade.py` | Taxa de perguntas sem resposta, feedback negativo, tempo médio/p95, perguntas recorrentes sem resposta e respostas mal avaliadas. Também em `GET /api/v1/metricas`. |
-| Atualização do modelo | `uv run python scripts/avaliar_modelos.py --modelos <atual> <candidato>` | Roda `data/avaliacao/perguntas.jsonl` com cada modelo e só recomenda trocar se o candidato não piorar cobertura, conteúdo nem respostas fora do escopo. |
+| Sincronizar o índice | `uv run python scripts/sync_documents.py [--intervalo 60]` | Compara o SHA-256 de cada arquivo com `data/vector_store/manifest.json`, reindexa só os novos ou alterados e remove os apagados. Sem `--intervalo`, roda uma vez (cron/Agendador de Tarefas) |
+| Sincronizar dentro da API | `NEXUS_SYNC_INTERVALO_MIN=15` | O mesmo, numa thread da API, usando o índice que responde as perguntas |
+| Curadoria | `uv run python scripts/curadoria.py [--prazo-dias 90] [--json]` | Cruza `05_inventario_documental.csv` com os arquivos e lista as pendências por responsável. Sai com código 1 quando há pendências |
+| Qualidade | `uv run python scripts/relatorio_qualidade.py [--dias 30] [--json]` | Mesmas métricas de `/api/v1/metricas`, no terminal |
+| Avaliar modelos | `uv run python scripts/avaliar_modelos.py --modelos <atual> <candidato>` | Roda `data/avaliacao/perguntas.jsonl` (15 casos) com cada modelo e só aprova o candidato se ele não piorar cobertura, conteúdo e respostas fora do escopo, e não tiver erros. Salva o relatório em `data/avaliacao/resultados/` |
 
-Cada pergunta feita à API é registrada em SQLite (`data/monitoring/nexus.db`, fora do Git) com a resposta, as fontes, o tempo e o feedback. **Esse arquivo contém as perguntas dos colaboradores**, e `/api/v1/metricas` as expõe sem autenticação: em produção, restrinja o acesso a esses endpoints (rede interna, proxy com login).
+**Ciclo de melhoria:**
+- Perguntas recorrentes sem resposta ("Lacunas na base" no painel) indicam documentos que faltam.
+- Respostas mal avaliadas indicam ajustes no prompt, na recuperação ou no conteúdo.
 
-Ciclo de melhoria: perguntas recorrentes no painel em "Lacunas na base" indicam documentos que faltam. Respostas mal avaliadas indicam ajustes no prompt, na recuperação ou no conteúdo.
+## 🔐 Variáveis de ambiente
 
-## ☁️ Deploy na Oracle Cloud (OCI)
+| Variável | Padrão | Finalidade |
+| --- | --- | --- |
+| `GROQ_API_KEY` | — | Chave da Groq (obrigatória localmente) |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
+| `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
+| `NEXUS_EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo de embeddings (o mesmo na indexação e na consulta) |
+| `NEXUS_RERANKER_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | Cross-encoder |
+| `NEXUS_VECTOR_STORE_DIR` | `data/vector_store` | Pasta do ChromaDB e do manifesto |
+| `NEXUS_VECTOR_COLLECTION` | `nexus_documents` | Coleção do ChromaDB |
+| `NEXUS_DOCUMENTS_DIR` | `data/documents` | Pasta usada pela API (sincronização e curadoria) |
+| `NEXUS_MONITORING_DB` | `data/monitoring/nexus.db` | SQLite de interações e feedback |
+| `NEXUS_SYNC_INTERVALO_MIN` | `0` (desativado) | Intervalo da sincronização dentro da API |
+| `NEXUS_CURADORIA_PRAZO_DIAS` | `90` | Dias até uma revisão vencer |
+| `NEXUS_GROQ_SECRET_OCID` | — | Deploy: OCID do segredo da Groq no OCI Vault, usado quando não há `GROQ_API_KEY` |
+| `NEXUS_DOCUMENTS_BUCKET` / `NEXUS_DOCUMENTS_PREFIX` | — | Deploy: bucket espelhado em `NEXUS_DOCUMENTS_DIR` (**arquivos locais ausentes no bucket são apagados**) |
+| `NEXUS_OCI_AUTH` | *instance principal* | `config` usa `~/.oci/config` |
 
-Imagem Docker no OCI Container Registry, VM Ampere A1 (Always Free) com Docker Compose e Caddy (HTTPS), documentos no OCI Object Storage, chave da Groq no OCI Vault e CI/CD com GitHub Actions. Passo a passo em [`deploy/README.md`](deploy/README.md).
+## ☁️ Deploy na Oracle Cloud
 
-## 🗄️ Armazenamento
+Imagem arm64 no OCI Container Registry, rodando numa VM Ampere A1 (Always Free) com Docker Compose e Caddy (HTTPS com Let's Encrypt e login nas rotas de manutenção). Os documentos ficam no Object Storage e a chave da Groq no OCI Vault, lida por *instance principal*. O pipeline do GitHub Actions faz: testes → imagem → sincronização dos documentos → deploy por SSH → health check.
 
-Por padrão, o ChromaDB mantém o índice vetorial em:
-
-```text
-data/vector_store/
-```
-
-É possível configurar o armazenamento por meio das variáveis de ambiente:
-
-| Variável                  | Finalidade                             |
-| ------------------------- | -------------------------------------- |
-| `NEXUS_VECTOR_STORE_DIR`  | Diretório de persistência do índice    |
-| `NEXUS_VECTOR_COLLECTION` | Nome da coleção vetorial               |
-| `NEXUS_EMBEDDING_MODEL`   | Modelo utilizado para gerar embeddings |
-| `NEXUS_RERANKER_MODEL`    | Cross-encoder utilizado no reranqueamento da camada de recuperação |
-| `NEXUS_MIN_RELEVANCE`     | Score mínimo do reranker para um trecho ser usado como contexto (padrão `-3.5`) |
-| `NEXUS_MONITORING_DB`     | Banco SQLite de interações e feedback (padrão `data/monitoring/nexus.db`) |
-| `NEXUS_SYNC_INTERVALO_MIN`| Intervalo, em minutos, da sincronização automática dentro da API (padrão desativado) |
-| `NEXUS_DOCUMENTS_DIR`     | Pasta de documentos usada pela sincronização e pela curadoria na API (padrão `data/documents`) |
-| `NEXUS_CURADORIA_PRAZO_DIAS` | Dias até uma revisão de documento vencer (padrão `90`) |
-
-O diretório do índice é gerado localmente e não deve ser enviado ao Git.
+Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos estão prontos, mas o primeiro deploy ainda não foi executado.
 
 ## 🧪 Testes
-
-Execute os testes com:
 
 ```bash
 uv run pytest
 ```
 
-Ou, utilizando o ambiente Python já ativado:
+São 93 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
-```bash
-pytest
-```
+## 📌 Limitações conhecidas
 
-## 🔗 Integração com o Nexus_IA
+- O limiar de relevância foi calibrado com poucas perguntas. Perguntas no limite chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).
+- A validação numérica pode rejeitar respostas corretas que façam cálculos (ex.: a diferença entre dois preços).
+- O FAQ está indexado em PDF e em Markdown, o que duplica as fontes.
+- O índice e o monitoramento são locais (um único processo e um único worker). Para escalar horizontalmente, seria preciso um banco vetorial e um banco de monitoramento compartilhados.
 
-O agente e o endpoint `/api/v1/perguntar` usam a busca vetorial com reranqueamento. A busca lexical antiga (`src/agents/document_search.py`) continua no projeto, mas não é mais usada pelo agente.
+## 📄 Licença
 
-Ao indexar `data/documents/`, a primeira subpasta de cada arquivo vira a categoria (`suporte`, `comercial`, `produto`, `privacidade-legal`), e reindexar um arquivo substitui os trechos antigos dele.
-
-## 📌 Observações
-
-- Documentos e consultas devem utilizar o mesmo modelo de embeddings.
-- Os metadados permitem organizar e filtrar os resultados da busca.
-- O índice vetorial é persistido localmente pelo ChromaDB.
-- A primeira execução pode exigir internet para baixar o modelo.
-- Os comandos e imports devem ser conferidos com a estrutura real do projeto antes da execução.
-
-## 👨‍💻 Projeto
-
-**Nexus_IA** — Plataforma de busca e recuperação de informações em documentos, com recursos de inteligência artificial.
+[MIT](LICENSE)
