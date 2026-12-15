@@ -3,8 +3,8 @@
 from pathlib import Path
 from typing import Any
 
-from processing.pipeline import processar_documento
 from processing.extractors import SUPPORTED_EXTENSIONS
+from processing.pipeline import processar_documento
 from processing.store.vector_store import VectorStore
 
 
@@ -19,9 +19,7 @@ def index_document(
     file_path = Path(path).expanduser().resolve()
 
     if not file_path.is_file():
-        raise FileNotFoundError(
-            f"Documento não encontrado: {file_path}"
-        )
+        raise FileNotFoundError(f"Documento não encontrado: {file_path}")
 
     store = vector_store or VectorStore()
 
@@ -70,16 +68,11 @@ def index_directory(
     root = Path(directory).expanduser().resolve()
 
     if not root.is_dir():
-        raise NotADirectoryError(
-            f"Diretório não encontrado: {root}"
-        )
+        raise NotADirectoryError(f"Diretório não encontrado: {root}")
 
     store = vector_store or VectorStore()
 
-    extensions = {
-        str(extension).lower()
-        for extension in SUPPORTED_EXTENSIONS
-    }
+    extensions = {str(extension).lower() for extension in SUPPORTED_EXTENSIONS}
 
     paths = root.rglob("*") if recursive else root.glob("*")
 
@@ -112,9 +105,11 @@ def index_directory(
             summary["chunks_indexed"] += count
 
         except Exception as exc:
-            summary["errors"].append({
-                "file": str(path),
-                "error": str(exc),
-            })
+            summary["errors"].append(
+                {
+                    "file": str(path),
+                    "error": str(exc),
+                }
+            )
 
     return summary

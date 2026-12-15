@@ -3,9 +3,12 @@ import pytest
 from nexus_ai.config import (
     DEFAULT_GROQ_MODEL,
     DEFAULT_MIN_RELEVANCE,
+    calcular_custo_usd,
     get_groq_api_key,
     get_groq_model,
     get_min_relevance,
+    get_orcamento_diario_usd,
+    get_precos_usd_mtok,
 )
 
 
@@ -24,6 +27,7 @@ def test_groq_api_key_vazia(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "")
     with pytest.raises(ValueError, match="GROQ_API_KEY não encontrada"):
         get_groq_api_key()
+
 
 def test_groq_model_configurado(monkeypatch):
     monkeypatch.setenv("GROQ_MODEL", "  llama-3.3-70b-versatile  ")
@@ -66,3 +70,49 @@ def test_sync_interval_desativado_por_padrao(monkeypatch):
     monkeypatch.setenv("NEXUS_SYNC_INTERVALO_MIN", "abc")
     with pytest.raises(ValueError):
         get_sync_interval_minutes()
+
+
+def _sem_precos(monkeypatch):
+    for nome in (
+        "NEXUS_PRECO_ENTRADA_USD_MTOK",
+        "NEXUS_PRECO_SAIDA_USD_MTOK",
+        "NEXUS_ORCAMENTO_DIARIO_USD",
+    ):
+        monkeypatch.delenv(nome, raising=False)
+
+
+def test_custo_usa_a_tabela_do_modelo(monkeypatch):
+    _sem_precos(monkeypatch)
+    assert calcular_custo_usd(2_000_000, 1_000_000, "openai/gpt-oss-120b") == pytest.approx(
+        2 * 0.33 + 0.71
+    )
+
+
+def test_custo_desconhecido_fora_da_tabela(monkeypatch):
+    _sem_precos(monkeypatch)
+    assert calcular_custo_usd(1000, 1000, "modelo/sem-preco") is None
+
+
+def test_precos_do_ambiente_substituem_a_tabela(monkeypatch):
+    _sem_precos(monkeypatch)
+    monkeypatch.setenv("NEXUS_PRECO_ENTRADA_USD_MTOK", "1")
+    monkeypatch.setenv("NEXUS_PRECO_SAIDA_USD_MTOK", "2")
+    assert get_precos_usd_mtok("modelo/sem-preco") == (1.0, 2.0)
+    # Só um dos lados: o outro continua vindo da tabela.
+    monkeypatch.delenv("NEXUS_PRECO_SAIDA_USD_MTOK")
+    assert get_precos_usd_mtok("openai/gpt-oss-120b") == (1.0, 0.71)
+
+
+def test_preco_invalido_gera_erro(monkeypatch):
+    _sem_precos(monkeypatch)
+    monkeypatch.setenv("NEXUS_PRECO_ENTRADA_USD_MTOK", "barato")
+    with pytest.raises(ValueError, match="NEXUS_PRECO_ENTRADA_USD_MTOK"):
+        get_precos_usd_mtok("openai/gpt-oss-120b")
+
+
+@pytest.mark.parametrize(("valor", "esperado"), [(None, None), ("0", None), ("2.5", 2.5)])
+def test_orcamento_diario(monkeypatch, valor, esperado):
+    _sem_precos(monkeypatch)
+    if valor is not None:
+        monkeypatch.setenv("NEXUS_ORCAMENTO_DIARIO_USD", valor)
+    assert get_orcamento_diario_usd() == esperado

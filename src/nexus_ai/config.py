@@ -31,9 +31,8 @@ def get_groq_api_key() -> str:
             return api_key
         raise ValueError("O segredo da Groq no OCI Vault está vazio.")
 
-    raise ValueError(
-        "GROQ_API_KEY não encontrada. Configure essa variável no arquivo .env."
-    )
+    raise ValueError("GROQ_API_KEY não encontrada. Configure essa variável no arquivo .env.")
+
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 
@@ -90,3 +89,65 @@ def get_documents_bucket() -> tuple[str, str] | None:
     if not bucket:
         return None
     return bucket, os.getenv("NEXUS_DOCUMENTS_PREFIX", "").strip()
+
+
+# Preços da Groq em USD por milhão de tokens (entrada, saída), sem desconto de
+# cache nem de batch. Fonte: https://console.groq.com/docs/model/openai/gpt-oss-120b
+# (seção "Pricing"), consultada em 2026-12-15. Confira antes de usar como orçamento:
+# preços mudam. Modelos fora da tabela só têm custo se as variáveis abaixo existirem.
+PRECOS_GROQ_USD_MTOK: dict[str, tuple[float, float]] = {
+    "openai/gpt-oss-120b": (0.33, 0.71),
+}
+FONTE_PRECOS = "https://console.groq.com/docs/model/openai/gpt-oss-120b (consultado em 2026-12-15)"
+
+
+def _float_opcional(nome: str) -> float | None:
+    value = os.getenv(nome, "").strip()
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError as exc:
+        raise ValueError(f"{nome} deve ser um número.") from exc
+
+
+def get_precos_usd_mtok(modelo: str | None = None) -> tuple[float, float] | None:
+    """Preço (entrada, saída) em USD por milhão de tokens do modelo.
+
+    NEXUS_PRECO_ENTRADA_USD_MTOK e NEXUS_PRECO_SAIDA_USD_MTOK substituem a tabela
+    (valem para o modelo configurado). Sem as duas e fora da tabela, devolve None:
+    os tokens continuam registrados, mas o custo fica desconhecido.
+    """
+    entrada = _float_opcional("NEXUS_PRECO_ENTRADA_USD_MTOK")
+    saida = _float_opcional("NEXUS_PRECO_SAIDA_USD_MTOK")
+    tabela = PRECOS_GROQ_USD_MTOK.get(modelo or get_groq_model())
+    if entrada is not None and saida is not None:
+        return entrada, saida
+    if tabela is None:
+        return None
+    return (
+        entrada if entrada is not None else tabela[0],
+        saida if saida is not None else tabela[1],
+    )
+
+
+def calcular_custo_usd(
+    tokens_entrada: int,
+    tokens_saida: int,
+    modelo: str | None = None,
+) -> float | None:
+    """Custo de uma consulta a partir dos tokens. None se o preço for desconhecido."""
+    precos = get_precos_usd_mtok(modelo)
+    if precos is None:
+        return None
+    return (tokens_entrada * precos[0] + tokens_saida * precos[1]) / 1_000_000
+
+
+def get_orcamento_diario_usd() -> float | None:
+    """Teto de gasto com o LLM por dia (UTC), em NEXUS_ORCAMENTO_DIARIO_USD.
+
+    Ausente ou zero desativa o controle. Atingido o teto, a API responde com o
+    fallback sem chamar o LLM até a virada do dia.
+    """
+    value = _float_opcional("NEXUS_ORCAMENTO_DIARIO_USD")
+    return value if value and value > 0 else None

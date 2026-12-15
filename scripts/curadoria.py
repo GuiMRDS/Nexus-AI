@@ -35,7 +35,9 @@ def main() -> int:
         for pendencia in relatorio["pendencias"]:
             por_responsavel[pendencia["responsavel"]].append(pendencia)
 
-        print(f"Curadoria em {relatorio['gerado_em']} (prazo de revisão: {relatorio['prazo_dias']} dias)")
+        print(
+            f"Curadoria em {relatorio['gerado_em']} (prazo de revisão: {relatorio['prazo_dias']} dias)"
+        )
         print(f"Documentos inventariados: {relatorio['documentos_inventariados']}\n")
         for responsavel, pendencias in sorted(por_responsavel.items()):
             print(f"## {responsavel}")

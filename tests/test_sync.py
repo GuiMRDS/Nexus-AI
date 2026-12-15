@@ -102,7 +102,7 @@ def test_falha_de_indexacao_e_tentada_de_novo_na_proxima_execucao(ambiente):
 
 
 def test_outra_pasta_no_mesmo_manifesto_nao_e_removida(ambiente, tmp_path):
-    docs, store, indexer, sync = ambiente
+    _docs, store, indexer, sync = ambiente
     sync()
     outra = tmp_path / "outra"
     outra.mkdir()

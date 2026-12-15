@@ -10,7 +10,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -31,7 +31,12 @@ CREATE TABLE IF NOT EXISTS interacoes (
     latencia_ms INTEGER NOT NULL,
     modelo TEXT,
     canal TEXT,
-    erro TEXT
+    erro TEXT,
+    tokens_entrada INTEGER,
+    tokens_saida INTEGER,
+    chamadas_llm INTEGER,
+    custo_usd REAL,
+    motivo_fallback TEXT
 );
 CREATE TABLE IF NOT EXISTS feedback (
     interacao_id TEXT PRIMARY KEY REFERENCES interacoes(id),
@@ -42,9 +47,20 @@ CREATE TABLE IF NOT EXISTS feedback (
 CREATE INDEX IF NOT EXISTS idx_interacoes_criado_em ON interacoes(criado_em);
 """
 
+# Colunas acrescentadas depois da primeira versão do banco. Bancos antigos
+# recebem as colunas no ALTER TABLE; as linhas antigas ficam com NULL
+# (custo desconhecido), que as métricas tratam separadamente de zero.
+_COLUNAS_NOVAS = {
+    "tokens_entrada": "INTEGER",
+    "tokens_saida": "INTEGER",
+    "chamadas_llm": "INTEGER",
+    "custo_usd": "REAL",
+    "motivo_fallback": "TEXT",
+}
+
 
 def _agora() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _percentil(valores: list[int], percentil: float) -> int | None:
@@ -63,6 +79,10 @@ class MonitoringStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as conn, conn:
             conn.executescript(_SCHEMA)
+            existentes = {linha["name"] for linha in conn.execute("PRAGMA table_info(interacoes)")}
+            for coluna, tipo in _COLUNAS_NOVAS.items():
+                if coluna not in existentes:
+                    conn.execute(f"ALTER TABLE interacoes ADD COLUMN {coluna} {tipo}")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path)
@@ -78,6 +98,11 @@ class MonitoringStore:
         modelo: str | None = None,
         canal: str | None = None,
         erro: str | None = None,
+        tokens_entrada: int | None = None,
+        tokens_saida: int | None = None,
+        chamadas_llm: int | None = None,
+        custo_usd: float | None = None,
+        motivo_fallback: str | None = None,
     ) -> str:
         """Grava uma pergunta e o resultado. `response` é None quando houve erro."""
         interacao_id = uuid4().hex
@@ -85,8 +110,9 @@ class MonitoringStore:
         with closing(self._connect()) as conn, conn:
             conn.execute(
                 "INSERT INTO interacoes (id, criado_em, pergunta, resposta, encontrou_resposta,"
-                " usou_rag, fontes, latencia_ms, modelo, canal, erro)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " usou_rag, fontes, latencia_ms, modelo, canal, erro, tokens_entrada,"
+                " tokens_saida, chamadas_llm, custo_usd, motivo_fallback)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     interacao_id,
                     _agora(),
@@ -99,9 +125,24 @@ class MonitoringStore:
                     modelo,
                     canal,
                     erro,
+                    tokens_entrada,
+                    tokens_saida,
+                    chamadas_llm,
+                    custo_usd,
+                    motivo_fallback,
                 ),
             )
         return interacao_id
+
+    def custo_do_dia(self, dia: str | None = None) -> float:
+        """Gasto com o LLM no dia (UTC, AAAA-MM-DD; padrão: hoje)."""
+        dia = dia or _agora()[:10]
+        with closing(self._connect()) as conn:
+            total = conn.execute(
+                "SELECT COALESCE(SUM(custo_usd), 0) FROM interacoes WHERE substr(criado_em, 1, 10) = ?",
+                (dia,),
+            ).fetchone()[0]
+        return float(total)
 
     def registrar_feedback(
         self,
@@ -128,10 +169,11 @@ class MonitoringStore:
 
     def metricas(self, dias: int = 30, limite: int = 10) -> dict[str, Any]:
         """Indicadores do período: cobertura, feedback, latência e lacunas da base."""
-        inicio = (datetime.now(timezone.utc) - timedelta(days=dias)).isoformat(timespec="seconds")
+        inicio = (datetime.now(UTC) - timedelta(days=dias)).isoformat(timespec="seconds")
         with closing(self._connect()) as conn:
             linhas = conn.execute(
-                "SELECT i.criado_em, i.encontrou_resposta, i.latencia_ms, i.erro, f.avaliacao"
+                "SELECT i.criado_em, i.encontrou_resposta, i.latencia_ms, i.erro, f.avaliacao,"
+                " i.tokens_entrada, i.tokens_saida, i.chamadas_llm, i.custo_usd, i.motivo_fallback"
                 " FROM interacoes i LEFT JOIN feedback f ON f.interacao_id = i.id"
                 " WHERE i.criado_em >= ?",
                 (inicio,),
@@ -183,9 +225,52 @@ class MonitoringStore:
                     negativos / (positivos + negativos) if positivos + negativos else None
                 ),
             },
+            "custo": _metricas_de_custo(validas),
             "por_dia": [{"dia": dia, **valores} for dia, valores in sorted(por_dia.items())],
             "perguntas_sem_resposta": [dict(linha) for linha in sem_resposta],
             "respostas_mal_avaliadas": [
                 {**dict(linha), "fontes": json.loads(linha["fontes"])} for linha in mal_avaliadas
             ],
         }
+
+
+def _media(valores: list[float]) -> float | None:
+    return sum(valores) / len(valores) if valores else None
+
+
+def _metricas_de_custo(validas: list[sqlite3.Row]) -> dict[str, Any]:
+    """Custo e tokens das consultas sem erro que têm telemetria registrada.
+
+    Linhas anteriores à telemetria (colunas NULL) ficam de fora das médias.
+    A economia é uma estimativa: consultas que caíram no fallback sem chamar o
+    LLM multiplicadas pelo custo médio das consultas que chamaram.
+    """
+    medidas = [linha for linha in validas if linha["chamadas_llm"] is not None]
+    com_custo = [linha for linha in medidas if linha["custo_usd"] is not None]
+    com_llm = [linha for linha in com_custo if linha["chamadas_llm"] > 0]
+    sem_llm = [linha for linha in medidas if linha["chamadas_llm"] == 0]
+    respondidas = [linha for linha in com_custo if linha["encontrou_resposta"]]
+
+    total = sum(linha["custo_usd"] for linha in com_custo)
+    custo_medio_com_llm = _media([linha["custo_usd"] for linha in com_llm])
+    return {
+        "consultas_medidas": len(medidas),
+        "consultas_com_llm": sum(1 for linha in medidas if linha["chamadas_llm"] > 0),
+        "consultas_sem_llm": len(sem_llm),
+        "bloqueadas_por_orcamento": sum(
+            1 for linha in medidas if linha["motivo_fallback"] == "orcamento"
+        ),
+        "chamadas_llm": sum(linha["chamadas_llm"] for linha in medidas),
+        "total_usd": total if com_custo else None,
+        "medio_por_consulta_usd": _media([linha["custo_usd"] for linha in com_custo]),
+        "por_consulta_respondida_usd": total / len(respondidas) if respondidas else None,
+        "tokens_medios_entrada": _media(
+            [linha["tokens_entrada"] for linha in medidas if linha["chamadas_llm"] > 0]
+        ),
+        "tokens_medios_saida": _media(
+            [linha["tokens_saida"] for linha in medidas if linha["chamadas_llm"] > 0]
+        ),
+        "economia_estimada_usd": (
+            len(sem_llm) * custo_medio_com_llm if custo_medio_com_llm is not None else None
+        ),
+    }

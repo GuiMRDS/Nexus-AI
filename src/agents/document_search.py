@@ -5,17 +5,63 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from processing.extractors import SUPPORTED_EXTENSIONS, extract_document
 from processing.cleaning import clean_text
+from processing.extractors import SUPPORTED_EXTENSIONS, extract_document
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DOCUMENTS_DIR = PROJECT_ROOT / "data" / "documents"
 STOP_WORDS = {
-    "a", "as", "o", "os", "um", "uma", "uns", "umas", "de", "da", "do", "das", "dos",
-    "e", "ou", "em", "no", "na", "nos", "nas", "para", "por", "com", "sem", "sobre",
-    "qual", "quais", "como", "que", "quanto", "quantos", "quantas", "me", "seu", "sua",
-    "seus", "suas", "eu", "voce", "vocês", "o", "ao", "aos", "ser", "tem", "ter", "pode",
-    "posso", "sao", "é", "e", "do", "mais", "menos", "um", "uma", "no", "na",
+    "a",
+    "as",
+    "o",
+    "os",
+    "um",
+    "uma",
+    "uns",
+    "umas",
+    "de",
+    "da",
+    "do",
+    "das",
+    "dos",
+    "e",
+    "ou",
+    "em",
+    "no",
+    "na",
+    "nos",
+    "nas",
+    "para",
+    "por",
+    "com",
+    "sem",
+    "sobre",
+    "qual",
+    "quais",
+    "como",
+    "que",
+    "quanto",
+    "quantos",
+    "quantas",
+    "me",
+    "seu",
+    "sua",
+    "seus",
+    "suas",
+    "eu",
+    "voce",
+    "vocês",
+    "ao",
+    "aos",
+    "ser",
+    "tem",
+    "ter",
+    "pode",
+    "posso",
+    "sao",
+    "é",
+    "mais",
+    "menos",
 }
 
 

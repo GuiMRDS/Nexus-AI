@@ -1,5 +1,6 @@
 import logging
 import os
+import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -11,7 +12,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from agents.formatting import formatar_resposta
-from nexus_ai.config import get_documents_bucket, get_groq_model, get_sync_interval_minutes
+from nexus_ai.config import (
+    calcular_custo_usd,
+    get_documents_bucket,
+    get_groq_model,
+    get_orcamento_diario_usd,
+    get_sync_interval_minutes,
+)
 from nexus_ai.monitoring import MonitoringStore
 from nexus_ai.schemas import AgentResponse, AskRequest, FeedbackRequest, Turno
 
@@ -84,14 +91,60 @@ def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> Agen
     return executar(pergunta, historico)
 
 
+def _orcamento_esgotado() -> bool:
+    """True se o gasto do dia (UTC) já alcançou NEXUS_ORCAMENTO_DIARIO_USD.
+
+    O teto é conferido antes de cada pergunta, sem reservar valor: a consulta que
+    cruza o teto termina normalmente, e só as seguintes são bloqueadas. Consultas
+    sem preço conhecido não entram na soma. Valor inválido na variável é erro de
+    configuração (503); falha ao ler o monitoramento não bloqueia a pergunta.
+    """
+    orcamento = get_orcamento_diario_usd()
+    if orcamento is None:
+        return False
+    try:
+        return get_monitoring().custo_do_dia() >= orcamento
+    except sqlite3.Error:
+        logger.exception("Não foi possível consultar o gasto do dia; orçamento ignorado.")
+        return False
+
+
+def _resposta_orcamento_esgotado() -> AgentResponse:
+    from agents.agent import resposta_sem_informacao
+
+    return resposta_sem_informacao("orcamento")
+
+
+def _telemetria(response: AgentResponse | None, modelo: str) -> dict:
+    """Tokens, chamadas ao LLM, custo e motivo do fallback a partir do diagnóstico."""
+    diagnostico = response.diagnostico if response else None
+    if diagnostico is None:
+        return {}
+    try:
+        custo = calcular_custo_usd(diagnostico.tokens_entrada, diagnostico.tokens_saida, modelo)
+    except ValueError:
+        # Preço inválido no ambiente: a interação é gravada com custo desconhecido.
+        logger.exception("Não foi possível calcular o custo da consulta.")
+        custo = None
+    return {
+        "tokens_entrada": diagnostico.tokens_entrada,
+        "tokens_saida": diagnostico.tokens_saida,
+        "chamadas_llm": diagnostico.chamadas_llm,
+        "custo_usd": custo,
+        "motivo_fallback": diagnostico.motivo_fallback,
+    }
+
+
 def _registrar(pergunta: str, response: AgentResponse | None, inicio: float, **extra) -> str | None:
     """Registra a interação sem nunca derrubar a resposta ao usuário."""
     try:
+        modelo = get_groq_model()
         return get_monitoring().registrar_interacao(
             pergunta,
             response,
             round((time.perf_counter() - inicio) * 1000),
-            modelo=get_groq_model(),
+            modelo=modelo,
+            **_telemetria(response, modelo),
             **extra,
         )
     except Exception:
@@ -121,7 +174,10 @@ def perguntar(payload: AskRequest) -> AgentResponse:
     """Executa o agente e devolve uma resposta JSON validada, formatada para o canal."""
     inicio = time.perf_counter()
     try:
-        response = executar_agente(payload.pergunta, payload.historico)
+        if _orcamento_esgotado():
+            response = _resposta_orcamento_esgotado()
+        else:
+            response = executar_agente(payload.pergunta, payload.historico)
     except ValueError as exc:
         _registrar(payload.pergunta, None, inicio, canal=payload.canal, erro="configuracao")
         # Erros de configuração, como ausência de chave, são reportados sem

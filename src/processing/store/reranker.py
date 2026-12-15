@@ -18,9 +18,7 @@ class Reranker:
     """
 
     def __init__(self, model_name: str | None = None, model: Any | None = None) -> None:
-        self.model_name = (
-            model_name or os.getenv("NEXUS_RERANKER_MODEL") or DEFAULT_MODEL_NAME
-        )
+        self.model_name = model_name or os.getenv("NEXUS_RERANKER_MODEL") or DEFAULT_MODEL_NAME
         self._model = model
 
     def _get_model(self) -> Any:
@@ -29,9 +27,7 @@ class Reranker:
             try:
                 from sentence_transformers import CrossEncoder
             except ImportError as exc:
-                raise RuntimeError(
-                    "Instale a dependência sentence-transformers."
-                ) from exc
+                raise RuntimeError("Instale a dependência sentence-transformers.") from exc
 
             self._model = CrossEncoder(self.model_name)
 

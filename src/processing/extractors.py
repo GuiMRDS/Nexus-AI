@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +10,18 @@ from processing.cleaning import clean_markdown
 from processing.models import ExtractedDocument, ExtractedSection
 
 SUPPORTED_EXTENSIONS = {
-    ".pdf", ".docx", ".xlsx", ".xlsm", ".pptx", ".md", ".markdown",
-    ".csv", ".json", ".html", ".htm", ".txt",
+    ".pdf",
+    ".docx",
+    ".xlsx",
+    ".xlsm",
+    ".pptx",
+    ".md",
+    ".markdown",
+    ".csv",
+    ".json",
+    ".html",
+    ".htm",
+    ".txt",
 }
 
 
@@ -54,12 +65,14 @@ def extract_document(path: str | Path, *, enable_ocr: bool = True) -> ExtractedD
         document_metadata=document_metadata,
     )
 
+
 def _extract_internal_metadata(path: Path, extension: str) -> dict[str, Any]:
     """Lê autor e datas internas quando o formato oferece essas propriedades."""
     properties: Any = None
     try:
         if extension == ".pdf":
             from pypdf import PdfReader
+
             properties = PdfReader(str(path)).metadata
             if properties is None:
                 return {}
@@ -67,26 +80,35 @@ def _extract_internal_metadata(path: Path, extension: str) -> dict[str, Any]:
                 key: value
                 for key, value in {
                     "document_author": getattr(properties, "author", None),
-                    "document_created_at": _metadata_datetime(getattr(properties, "creation_date", None)),
-                    "document_modified_at": _metadata_datetime(getattr(properties, "modification_date", None)),
+                    "document_created_at": _metadata_datetime(
+                        getattr(properties, "creation_date", None)
+                    ),
+                    "document_modified_at": _metadata_datetime(
+                        getattr(properties, "modification_date", None)
+                    ),
                 }.items()
                 if value is not None
             }
         if extension == ".docx":
             from docx import Document
+
             properties = Document(str(path)).core_properties
         elif extension == ".pptx":
             from pptx import Presentation
+
             properties = Presentation(str(path)).core_properties
         elif extension in {".xlsx", ".xlsm"}:
             from openpyxl import load_workbook
+
             workbook = load_workbook(str(path), read_only=True, data_only=True)
             try:
                 properties = workbook.properties
                 result = {
                     "document_author": getattr(properties, "creator", None),
                     "document_created_at": _metadata_datetime(getattr(properties, "created", None)),
-                    "document_modified_at": _metadata_datetime(getattr(properties, "modified", None)),
+                    "document_modified_at": _metadata_datetime(
+                        getattr(properties, "modified", None)
+                    ),
                 }
             finally:
                 workbook.close()
@@ -107,6 +129,7 @@ def _extract_internal_metadata(path: Path, extension: str) -> dict[str, Any]:
         if value is not None
     }
 
+
 def _metadata_datetime(value: Any) -> str | None:
     if value is None:
         return None
@@ -119,9 +142,9 @@ def _metadata_datetime(value: Any) -> str | None:
 
 
 def _iso_timestamp(timestamp: float) -> str:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    return datetime.fromtimestamp(timestamp, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(timestamp, tz=UTC).isoformat()
 
 
 def _extract_pdf(path: Path, *, enable_ocr: bool) -> list[ExtractedSection]:
@@ -142,8 +165,8 @@ def _extract_pdf(path: Path, *, enable_ocr: bool) -> list[ExtractedSection]:
 
 def _ocr_pdf_page(path: Path, page_number: int) -> str:
     try:
-        from pdf2image import convert_from_path
         import pytesseract
+        from pdf2image import convert_from_path
     except ImportError as exc:
         raise ImportError("OCR requer pdf2image, Pillow e pytesseract.") from exc
 
@@ -180,7 +203,9 @@ def _extract_docx(path: Path) -> list[ExtractedSection]:
             current_heading = text
             sections.append(ExtractedSection(text, "section", current_heading, current_heading))
         else:
-            sections.append(ExtractedSection(text, "section", current_heading or "document", current_heading))
+            sections.append(
+                ExtractedSection(text, "section", current_heading or "document", current_heading)
+            )
     for table_index, table in enumerate(document.tables, start=1):
         rows = []
         for row in table.rows:
@@ -188,7 +213,9 @@ def _extract_docx(path: Path) -> list[ExtractedSection]:
             if any(cells):
                 rows.append(" | ".join(cells))
         if rows:
-            sections.append(ExtractedSection("\n".join(rows), "table", table_index, f"Tabela {table_index}"))
+            sections.append(
+                ExtractedSection("\n".join(rows), "table", table_index, f"Tabela {table_index}")
+            )
     return sections
 
 
@@ -202,23 +229,31 @@ def _extract_excel(path: Path) -> list[ExtractedSection]:
             rows = list(worksheet.iter_rows(values_only=True))
             if not rows:
                 continue
-            headers = [str(value).strip() if value is not None else f"Coluna {i + 1}" for i, value in enumerate(rows[0])]
+            headers = [
+                str(value).strip() if value is not None else f"Coluna {i + 1}"
+                for i, value in enumerate(rows[0])
+            ]
             lines: list[str] = []
             for row_number, row in enumerate(rows[1:], start=2):
                 pairs = []
                 for index, value in enumerate(row):
                     if value is None or str(value).strip() == "":
                         continue
-                    header = headers[index] if index < len(headers) and headers[index] else f"Coluna {index + 1}"
+                    header = (
+                        headers[index]
+                        if index < len(headers) and headers[index]
+                        else f"Coluna {index + 1}"
+                    )
                     pairs.append(f"{header}: {value}")
                 if pairs:
                     lines.append(f"Linha {row_number} — " + "; ".join(pairs))
-            if not lines:
-                # Planilhas de uma única linha ou sem cabeçalho também são preservadas.
-                if any(value is not None for value in rows[0]):
-                    lines.append("Cabeçalhos: " + " | ".join(headers))
+            # Planilhas de uma única linha ou sem cabeçalho também são preservadas.
+            if not lines and any(value is not None for value in rows[0]):
+                lines.append("Cabeçalhos: " + " | ".join(headers))
             if lines:
-                sections.append(ExtractedSection("\n".join(lines), "sheet", worksheet.title, worksheet.title))
+                sections.append(
+                    ExtractedSection("\n".join(lines), "sheet", worksheet.title, worksheet.title)
+                )
     finally:
         workbook.close()
     return sections
@@ -263,7 +298,9 @@ def _extract_markdown(path: Path) -> list[ExtractedSection]:
             if buffer:
                 body = clean_markdown("\n".join(buffer)).strip()
                 if body:
-                    sections.append(ExtractedSection(body, "section", heading or "document", heading))
+                    sections.append(
+                        ExtractedSection(body, "section", heading or "document", heading)
+                    )
                 buffer = []
             heading = clean_markdown(stripped).strip() or heading
             if heading:
@@ -301,7 +338,11 @@ def _extract_csv(path: Path) -> list[ExtractedSection]:
         for index, value in enumerate(row):
             if not value.strip():
                 continue
-            header = headers[index].strip() if index < len(headers) and headers[index].strip() else f"Coluna {index + 1}"
+            header = (
+                headers[index].strip()
+                if index < len(headers) and headers[index].strip()
+                else f"Coluna {index + 1}"
+            )
             pairs.append(f"{header}: {value.strip()}")
         if pairs:
             lines.append(f"Linha {row_number} — " + "; ".join(pairs))
@@ -315,7 +356,7 @@ def _extract_csv(path: Path) -> list[ExtractedSection]:
 def _extract_json(path: Path) -> list[ExtractedSection]:
     data: Any = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
     text = _json_to_text(data)
-    return [ExtractedSection(text, "json_path", "$" )] if text else []
+    return [ExtractedSection(text, "json_path", "$")] if text else []
 
 
 def _json_to_text(value: Any, prefix: str = "") -> str:

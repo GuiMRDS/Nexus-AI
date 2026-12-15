@@ -98,7 +98,7 @@ def baixar_documentos(
 
     remotos: set[Path] = set()
     for objeto in objetos:
-        relativo = objeto.name[len(prefixo):].lstrip("/")
+        relativo = objeto.name[len(prefixo) :].lstrip("/")
         if not relativo or relativo.endswith("/"):
             continue
         caminho = (root / relativo).resolve()

@@ -12,7 +12,7 @@ class FakeCollection:
         self.items = {}
 
     def upsert(self, ids, documents, metadatas, embeddings):
-        for item_id, document, metadata in zip(ids, documents, metadatas):
+        for item_id, document, metadata in zip(ids, documents, metadatas, strict=True):
             self.items[item_id] = {"document": document, "metadata": metadata}
 
     def delete(self, where):

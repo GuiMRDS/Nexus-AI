@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from processing.chunking import chunk_section
@@ -39,6 +37,7 @@ def test_chunking_respects_maximum_length():
 def test_chunking_rejects_invalid_maximum():
     with pytest.raises(ValueError):
         chunk_section(ExtractedSection("texto"), max_chars=1200)
+
 
 def test_storage_round_trip(tmp_path):
     from processing.models import DocumentChunk

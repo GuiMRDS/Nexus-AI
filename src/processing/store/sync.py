@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from processing.extractors import SUPPORTED_EXTENSIONS
 from processing.store.indexing import category_from_path, index_document
@@ -104,7 +105,7 @@ def sync_directory(
             "hash": digest,
             "category": category,
             "chunks": count,
-            "indexed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "indexed_at": datetime.now(UTC).isoformat(timespec="seconds"),
         }
         summary["updated" if known else "added"].append(key)
         summary["chunks_indexed"] += count

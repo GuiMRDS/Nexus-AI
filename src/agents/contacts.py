@@ -44,7 +44,7 @@ def carregar_contatos(path: str | Path | None = None) -> list[AreaContact]:
             continue
         if all(set(cell) <= set("-: ") for cell in cells):
             continue  # Linha separadora |---|---|
-        row = dict(zip(header, cells))
+        row = dict(zip(header, cells, strict=False))
         if row.get("contato"):
             contacts.append(
                 AreaContact(

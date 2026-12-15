@@ -26,11 +26,17 @@ def main() -> int:
     feedback = metricas["feedback"]
     print(f"Últimos {metricas['periodo_dias']} dias")
     print(f"  Perguntas:            {metricas['total_perguntas']} ({metricas['erros']} com erro)")
-    print(f"  Sem resposta:         {metricas['sem_resposta']} ({_pct(metricas['taxa_sem_resposta'])})")
-    print(f"  Feedback:             {feedback['positivo']} positivos, {feedback['negativo']} negativos"
-          f" ({_pct(feedback['taxa_negativa'])} negativo)")
-    print(f"  Tempo de resposta:    média {metricas['latencia_media_ms'] or '—'} ms,"
-          f" p95 {metricas['latencia_p95_ms'] or '—'} ms")
+    print(
+        f"  Sem resposta:         {metricas['sem_resposta']} ({_pct(metricas['taxa_sem_resposta'])})"
+    )
+    print(
+        f"  Feedback:             {feedback['positivo']} positivos, {feedback['negativo']} negativos"
+        f" ({_pct(feedback['taxa_negativa'])} negativo)"
+    )
+    print(
+        f"  Tempo de resposta:    média {metricas['latencia_media_ms'] or '—'} ms,"
+        f" p95 {metricas['latencia_p95_ms'] or '—'} ms"
+    )
 
     if metricas["perguntas_sem_resposta"]:
         print("\nPerguntas recorrentes sem resposta (possíveis lacunas na base):")

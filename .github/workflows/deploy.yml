@@ -1,6 +1,6 @@
 # CI/CD do Nexus-AI na OCI:
 #   testes -> imagem arm64 no OCIR + documentos no Object Storage -> deploy na VM.
-# Em pull requests, só os testes rodam. Configuração em deploy/README.md.
+# Em pull requests, só os testes e os linters (ruff, ESLint, Prettier) rodam. Configuração em deploy/README.md.
 name: CI/CD
 
 on:
@@ -59,10 +59,25 @@ jobs:
         with:
           version: "0.13.6"
       - run: uv sync --frozen --extra oci
+      - run: uv run ruff check
+      - run: uv run ruff format --check
       - run: uv run pytest
 
+  # ESLint e Prettier do chat web (src/nexus_ai/web). Configuração em package.json.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+
   imagem:
-    needs: [config, testes]
+    needs: [config, testes, lint]
     if: needs.config.outputs.pronto == 'true'
     # Runner ARM nativo: a VM Ampere A1 é arm64 e emular o build seria lento.
     runs-on: ubuntu-24.04-arm
@@ -87,7 +102,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   documentos:
-    needs: [config, testes]
+    needs: [config, testes, lint]
     if: needs.config.outputs.pronto == 'true'
     runs-on: ubuntu-latest
     steps:
