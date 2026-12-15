@@ -5,9 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from processing.store.embeddings import EmbeddingService
 
@@ -56,17 +57,12 @@ class VectorStore:
             )
         )
 
-        self.collection_name = (
-            collection_name
-            or os.getenv(
-                "NEXUS_VECTOR_COLLECTION",
-                "nexus_documents",
-            )
+        self.collection_name = collection_name or os.getenv(
+            "NEXUS_VECTOR_COLLECTION",
+            "nexus_documents",
         )
 
-        self.embedding_service = (
-            embedding_service or EmbeddingService()
-        )
+        self.embedding_service = embedding_service or EmbeddingService()
 
         if collection is not None:
             self._collection = collection
@@ -76,18 +72,14 @@ class VectorStore:
         try:
             import chromadb
         except ImportError as exc:
-            raise RuntimeError(
-                "Instale a dependência chromadb."
-            ) from exc
+            raise RuntimeError("Instale a dependência chromadb.") from exc
 
         self.persist_directory.mkdir(
             parents=True,
             exist_ok=True,
         )
 
-        self._client = chromadb.PersistentClient(
-            path=str(self.persist_directory)
-        )
+        self._client = chromadb.PersistentClient(path=str(self.persist_directory))
 
         self._collection = self._client.get_or_create_collection(
             name=self.collection_name,
@@ -104,9 +96,7 @@ class VectorStore:
         text = getattr(chunk, "text", None)
 
         if not isinstance(text, str):
-            raise TypeError(
-                "Cada chunk precisa ter o atributo text do tipo str."
-            )
+            raise TypeError("Cada chunk precisa ter o atributo text do tipo str.")
 
         return text
 
@@ -115,9 +105,7 @@ class VectorStore:
         metadata = getattr(chunk, "metadata", {}) or {}
 
         if not isinstance(metadata, dict):
-            raise TypeError(
-                "O atributo metadata deve ser um dicionário."
-            )
+            raise TypeError("O atributo metadata deve ser um dicionário.")
 
         return metadata
 
@@ -137,9 +125,7 @@ class VectorStore:
         chunk_index = metadata.get("chunk_index", position)
         raw = f"{source}|{chunk_index}|{text}"
 
-        return hashlib.sha256(
-            raw.encode("utf-8")
-        ).hexdigest()
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def upsert_chunks(self, chunks: Iterable[Any]) -> int:
         """Gera embeddings e insere ou atualiza chunks."""
@@ -148,21 +134,13 @@ class VectorStore:
         if not chunk_list:
             return 0
 
-        documents = [
-            self._chunk_text(chunk)
-            for chunk in chunk_list
-        ]
+        documents = [self._chunk_text(chunk) for chunk in chunk_list]
 
         if any(not document.strip() for document in documents):
-            raise ValueError(
-                "Não é possível indexar chunks vazios."
-            )
+            raise ValueError("Não é possível indexar chunks vazios.")
 
         metadatas = [
-            {
-                key: _json_scalar(value)
-                for key, value in self._chunk_metadata(chunk).items()
-            }
+            {key: _json_scalar(value) for key, value in self._chunk_metadata(chunk).items()}
             for chunk in chunk_list
         ]
 
@@ -172,14 +150,10 @@ class VectorStore:
                 document,
                 index,
             )
-            for index, (chunk, document) in enumerate(
-                zip(chunk_list, documents)
-            )
+            for index, (chunk, document) in enumerate(zip(chunk_list, documents, strict=True))
         ]
 
-        embeddings = self.embedding_service.encode_documents(
-            documents
-        )
+        embeddings = self.embedding_service.encode_documents(documents)
 
         self._collection.upsert(
             ids=ids,
@@ -197,9 +171,7 @@ class VectorStore:
         """Remove os chunks associados a um arquivo."""
         path = str(Path(source_path))
 
-        self._collection.delete(
-            where={"source_path": path}
-        )
+        self._collection.delete(where={"source_path": path})
 
     def search(
         self,
@@ -209,13 +181,9 @@ class VectorStore:
     ) -> list[VectorSearchResult]:
         """Busca os chunks semanticamente mais próximos."""
         if limit < 1:
-            raise ValueError(
-                "'limit' deve ser maior ou igual a 1."
-            )
+            raise ValueError("'limit' deve ser maior ou igual a 1.")
 
-        query_vector = self.embedding_service.encode_query(
-            query
-        )
+        query_vector = self.embedding_service.encode_query(query)
 
         response = self._collection.query(
             query_embeddings=[query_vector],
@@ -239,21 +207,9 @@ class VectorStore:
             results.append(
                 VectorSearchResult(
                     id=item_id,
-                    text=(
-                        documents[index]
-                        if index < len(documents)
-                        else ""
-                    ),
-                    metadata=(
-                        metadatas[index]
-                        if index < len(metadatas)
-                        else {}
-                    ),
-                    distance=(
-                        distances[index]
-                        if index < len(distances)
-                        else None
-                    ),
+                    text=(documents[index] if index < len(documents) else ""),
+                    metadata=(metadatas[index] if index < len(metadatas) else {}),
+                    distance=(distances[index] if index < len(distances) else None),
                 )
             )
 

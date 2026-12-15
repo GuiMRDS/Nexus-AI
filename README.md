@@ -223,6 +223,21 @@ uv run pytest
 
 São 93 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
+O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
+
+```bash
+uv run ruff check          # lint (--fix corrige o que for seguro)
+uv run ruff format         # formatação
+```
+
+O chat web (`src/nexus_ai/web/`) é validado com ESLint e Prettier (requer Node 24):
+
+```bash
+npm ci
+npm run check    # lint + verificação de formatação
+npm run format   # aplica a formatação
+```
+
 ## 📌 Limitações conhecidas
 
 - O limiar de relevância foi calibrado com poucas perguntas. Perguntas no limite chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).

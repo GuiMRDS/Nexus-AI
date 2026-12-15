@@ -5,10 +5,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-
-DEFAULT_MODEL_NAME = (
-    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-)
+DEFAULT_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 
 class EmbeddingService:
@@ -19,11 +16,7 @@ class EmbeddingService:
         model_name: str | None = None,
         model: Any | None = None,
     ) -> None:
-        self.model_name = (
-            model_name
-            or os.getenv("NEXUS_EMBEDDING_MODEL")
-            or DEFAULT_MODEL_NAME
-        )
+        self.model_name = model_name or os.getenv("NEXUS_EMBEDDING_MODEL") or DEFAULT_MODEL_NAME
         self._model = model
 
     def _get_model(self) -> Any:
@@ -32,15 +25,12 @@ class EmbeddingService:
             try:
                 from sentence_transformers import SentenceTransformer
             except ImportError as exc:
-                raise RuntimeError(
-                    "Instale a dependência sentence-transformers."
-                ) from exc
+                raise RuntimeError("Instale a dependência sentence-transformers.") from exc
 
             self._model = SentenceTransformer(self.model_name)
 
         return self._model
 
-    
     def _encode(self, texts: list[str]) -> list[list[float]]:
         """Converte uma lista de textos em vetores numéricos."""
         if not texts:
@@ -60,7 +50,6 @@ class EmbeddingService:
             vectors = vectors.tolist()
 
         return vectors
-
 
     def encode_documents(
         self,

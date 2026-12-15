@@ -30,7 +30,9 @@ def main() -> int:
         default=None,
         help="Modelos a comparar; o primeiro é a referência (padrão: GROQ_MODEL atual).",
     )
-    parser.add_argument("--dataset", default=str(DEFAULT_DATASET), help="Arquivo JSONL de perguntas.")
+    parser.add_argument(
+        "--dataset", default=str(DEFAULT_DATASET), help="Arquivo JSONL de perguntas."
+    )
     parser.add_argument(
         "--saida",
         default="data/avaliacao/resultados",
@@ -49,12 +51,15 @@ def main() -> int:
         for caso in relatorio["casos"]:
             if not caso["cobertura_ok"] or caso["conteudo_ok"] is False:
                 detalhe = caso["erro"] or (
-                    f"faltou {caso['faltando']}" if caso["faltando"] else
-                    ("respondeu fora do escopo" if caso["respondeu"] else "não respondeu")
+                    f"faltou {caso['faltando']}"
+                    if caso["faltando"]
+                    else ("respondeu fora do escopo" if caso["respondeu"] else "não respondeu")
                 )
                 print(f"   x {caso['pergunta']} — {detalhe}")
 
-    print(f"\n{'Modelo':<40} {'Cobertura':>10} {'Conteúdo':>9} {'Fora esc.':>9} {'Erros':>6} {'Latência':>9}")
+    print(
+        f"\n{'Modelo':<40} {'Cobertura':>10} {'Conteúdo':>9} {'Fora esc.':>9} {'Erros':>6} {'Latência':>9}"
+    )
     for relatorio in relatorios:
         resumo = relatorio["resumo"]
         latencia = resumo["latencia_media_ms"]

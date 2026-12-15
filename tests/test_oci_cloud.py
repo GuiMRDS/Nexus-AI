@@ -1,6 +1,6 @@
 import base64
 import hashlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -8,7 +8,7 @@ import pytest
 import nexus_ai.config as config
 from nexus_ai.oci_cloud import baixar_documentos, ler_segredo
 
-MODIFICADO = datetime(2026, 10, 20, 12, 0, tzinfo=timezone.utc)
+MODIFICADO = datetime(2026, 10, 20, 12, 0, tzinfo=UTC)
 
 
 def _md5(conteudo: bytes) -> str:
@@ -37,7 +37,7 @@ class FakeObjectStorage:
     def list_objects(self, namespace, bucket, prefix=None, start=None, fields=None):
         nomes = sorted(n for n in self.objetos if not prefix or n.startswith(prefix))
         inicio = nomes.index(start) if start else 0
-        pagina = nomes[inicio:inicio + self.page_size]
+        pagina = nomes[inicio : inicio + self.page_size]
         proximo = nomes[inicio + self.page_size] if inicio + self.page_size < len(nomes) else None
         return SimpleNamespace(
             data=SimpleNamespace(
@@ -113,9 +113,7 @@ def test_objeto_fora_da_pasta_e_ignorado(tmp_path):
 def test_groq_api_key_vem_do_vault(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("NEXUS_GROQ_SECRET_OCID", "ocid1.vaultsecret.teste")
-    monkeypatch.setattr(
-        "nexus_ai.oci_cloud.ler_segredo", lambda ocid: f"gsk_{ocid}"
-    )
+    monkeypatch.setattr("nexus_ai.oci_cloud.ler_segredo", lambda ocid: f"gsk_{ocid}")
     config._segredo_do_vault.cache_clear()
 
     assert config.get_groq_api_key() == "gsk_ocid1.vaultsecret.teste"

@@ -11,10 +11,7 @@ class Chunk:
 
 class FakeEmbeddingService:
     def encode_documents(self, texts):
-        return [
-            [float(len(text)), 1.0]
-            for text in texts
-        ]
+        return [[float(len(text)), 1.0] for text in texts]
 
     def encode_query(self, query):
         return [float(len(query)), 1.0]
@@ -38,6 +35,7 @@ class FakeCollection:
             documents,
             metadatas,
             embeddings,
+            strict=True,
         ):
             self.items[item_id] = {
                 "document": document,
@@ -57,24 +55,16 @@ class FakeCollection:
         if where:
             key, value = next(iter(where.items()))
             items = [
-                (item_id, item)
-                for item_id, item in items
-                if item["metadata"].get(key) == value
+                (item_id, item) for item_id, item in items if item["metadata"].get(key) == value
             ]
 
         items = items[:n_results]
 
         return {
             "ids": [[item_id for item_id, _ in items]],
-            "documents": [
-                [item["document"] for _, item in items]
-            ],
-            "metadatas": [
-                [item["metadata"] for _, item in items]
-            ],
-            "distances": [
-                [0.1 for _ in items]
-            ],
+            "documents": [[item["document"] for _, item in items]],
+            "metadatas": [[item["metadata"] for _, item in items]],
+            "distances": [[0.1 for _ in items]],
         }
 
     def get(self, where=None, include=None):
@@ -83,16 +73,12 @@ class FakeCollection:
         if where:
             key, value = next(iter(where.items()))
             items = [
-                (item_id, item)
-                for item_id, item in items
-                if item["metadata"].get(key) == value
+                (item_id, item) for item_id, item in items if item["metadata"].get(key) == value
             ]
 
         return {
             "ids": [item_id for item_id, _ in items],
-            "metadatas": [
-                item["metadata"] for _, item in items
-            ],
+            "metadatas": [item["metadata"] for _, item in items],
         }
 
     def delete(self, ids=None, where=None):
@@ -118,15 +104,17 @@ def make_store():
 def test_upsert_chunks_and_search():
     store = make_store()
 
-    count = store.upsert_chunks([
-        Chunk(
-            "Conteúdo de teste",
-            {
-                "source_path": "doc.pdf",
-                "category": "geral",
-            },
-        )
-    ])
+    count = store.upsert_chunks(
+        [
+            Chunk(
+                "Conteúdo de teste",
+                {
+                    "source_path": "doc.pdf",
+                    "category": "geral",
+                },
+            )
+        ]
+    )
 
     assert count == 1
 
@@ -142,22 +130,24 @@ def test_upsert_chunks_and_search():
 def test_search_supports_metadata_filter():
     store = make_store()
 
-    store.upsert_chunks([
-        Chunk(
-            "Documento A",
-            {
-                "source_path": "a.pdf",
-                "category": "financeiro",
-            },
-        ),
-        Chunk(
-            "Documento B",
-            {
-                "source_path": "b.pdf",
-                "category": "juridico",
-            },
-        ),
-    ])
+    store.upsert_chunks(
+        [
+            Chunk(
+                "Documento A",
+                {
+                    "source_path": "a.pdf",
+                    "category": "financeiro",
+                },
+            ),
+            Chunk(
+                "Documento B",
+                {
+                    "source_path": "b.pdf",
+                    "category": "juridico",
+                },
+            ),
+        ]
+    )
 
     results = store.search(
         "documento",

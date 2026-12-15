@@ -9,9 +9,7 @@ from processing.store.indexing import index_directory
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description=(
-            "Indexa documentos no armazenamento vetorial do Nexus_IA."
-        )
+        description=("Indexa documentos no armazenamento vetorial do Nexus_IA.")
     )
 
     parser.add_argument(

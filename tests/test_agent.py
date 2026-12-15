@@ -50,13 +50,21 @@ def configurar(monkeypatch):
 def test_resposta_valida_usa_metadados_reais_como_fonte(configurar):
     fake_agent = configurar(
         [
-            passage("O plano Pro custa 79.90 por mês.", 5.0, section_title="Planos",
-                    location_type="page", location=2,
-                    file_modified_at="2026-10-21T01:06:14+00:00"),
+            passage(
+                "O plano Pro custa 79.90 por mês.",
+                5.0,
+                section_title="Planos",
+                location_type="page",
+                location=2,
+                file_modified_at="2026-10-21T01:06:14+00:00",
+            ),
             passage("Outro trecho.", 1.0),
         ],
-        RespostaGerada(resposta="O plano Pro custa R$ 79,90 por mês.",
-                       encontrou_resposta=True, documentos_citados=[1, 1]),
+        RespostaGerada(
+            resposta="O plano Pro custa R$ 79,90 por mês.",
+            encontrou_resposta=True,
+            documentos_citados=[1, 1],
+        ),
     )
 
     response = agent_module.executar_agente("Quanto custa o plano Pro?")
@@ -66,7 +74,11 @@ def test_resposta_valida_usa_metadados_reais_como_fonte(configurar):
     assert len(response.fontes) == 1
     fonte = response.fontes[0]
     assert (fonte.arquivo, fonte.secao, fonte.localizacao, fonte.area, fonte.atualizado_em) == (
-        "02_faq_suporte.pdf", "Planos", "página 2", "suporte", "2026-10-21"
+        "02_faq_suporte.pdf",
+        "Planos",
+        "página 2",
+        "suporte",
+        "2026-10-21",
     )
     assert "[Documento 1]" in fake_agent.mensagens[0]
 
@@ -109,10 +121,16 @@ def test_modelo_admite_que_nao_sabe_vira_fallback(configurar):
 def test_resposta_sem_respaldo_e_regenerada(configurar):
     fake_agent = configurar(
         [passage("O plano Gratuito permite 3 usuários.", 4.0)],
-        RespostaGerada(resposta="O plano Gratuito permite 10 usuários.",
-                       encontrou_resposta=True, documentos_citados=[1]),
-        RespostaGerada(resposta="O plano Gratuito permite 3 usuários.",
-                       encontrou_resposta=True, documentos_citados=[1]),
+        RespostaGerada(
+            resposta="O plano Gratuito permite 10 usuários.",
+            encontrou_resposta=True,
+            documentos_citados=[1],
+        ),
+        RespostaGerada(
+            resposta="O plano Gratuito permite 3 usuários.",
+            encontrou_resposta=True,
+            documentos_citados=[1],
+        ),
     )
 
     response = agent_module.executar_agente("Quantos usuários no plano Gratuito?")
@@ -124,8 +142,9 @@ def test_resposta_sem_respaldo_e_regenerada(configurar):
 
 
 def test_resposta_invalida_duas_vezes_vira_fallback(configurar):
-    invalida = RespostaGerada(resposta="Custa 999 reais.", encontrou_resposta=True,
-                              documentos_citados=[1])
+    invalida = RespostaGerada(
+        resposta="Custa 999 reais.", encontrou_resposta=True, documentos_citados=[1]
+    )
     configurar([passage("O plano Pro custa 79.90.", 4.0)], invalida, invalida)
 
     response = agent_module.executar_agente("Quanto custa o plano Pro?")
@@ -152,7 +171,9 @@ def test_pergunta_de_continuacao_usa_a_pergunta_anterior_na_busca(configurar, mo
 
     fake_agent = configurar(
         [],
-        RespostaGerada(resposta="Até 100 membros.", encontrou_resposta=True, documentos_citados=[1]),
+        RespostaGerada(
+            resposta="Até 100 membros.", encontrou_resposta=True, documentos_citados=[1]
+        ),
     )
     retriever = RetrieverPorConsulta(
         "Empresarial", [passage("O plano Empresarial permite até 100 membros.", 5.0)]

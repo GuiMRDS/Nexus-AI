@@ -7,8 +7,9 @@ def passage(text, score=1.0):
 
 
 def gerada(resposta, citados, encontrou=True):
-    return RespostaGerada(resposta=resposta, encontrou_resposta=encontrou,
-                          documentos_citados=citados)
+    return RespostaGerada(
+        resposta=resposta, encontrou_resposta=encontrou, documentos_citados=citados
+    )
 
 
 def test_filtra_trechos_abaixo_do_limiar():
@@ -20,8 +21,9 @@ def test_filtra_trechos_abaixo_do_limiar():
 def test_resposta_consistente_nao_tem_problemas():
     passages = [passage("Plano Pro: 79.90 por mês, 20 usuários, suporte em 1 dia útil.")]
 
-    assert validar_resposta(gerada("O Pro custa R$ 79,90 e permite 20 usuários.", [1]),
-                            passages) == []
+    assert (
+        validar_resposta(gerada("O Pro custa R$ 79,90 e permite 20 usuários.", [1]), passages) == []
+    )
 
 
 def test_numero_ausente_dos_documentos_citados_e_rejeitado():
@@ -35,15 +37,20 @@ def test_numero_ausente_dos_documentos_citados_e_rejeitado():
 def test_referencia_a_documento_nao_conta_como_valor():
     passages = [passage("Sem números aqui."), passage("Nem aqui.")]
 
-    assert validar_resposta(gerada("Conforme o [Documento 2], não há custo.", [2]),
-                            passages) == []
+    assert validar_resposta(gerada("Conforme o [Documento 2], não há custo.", [2]), passages) == []
 
 
 def test_numero_da_pergunta_e_aceito():
     passages = [passage("O backup é diário.")]
 
-    assert validar_resposta(gerada("Sim, em 2026 o backup é diário.", [1]), passages,
-                            pergunta="Em 2026 o backup é diário?") == []
+    assert (
+        validar_resposta(
+            gerada("Sim, em 2026 o backup é diário.", [1]),
+            passages,
+            pergunta="Em 2026 o backup é diário?",
+        )
+        == []
+    )
 
 
 def test_resposta_afirmativa_sem_citacao_e_rejeitada():

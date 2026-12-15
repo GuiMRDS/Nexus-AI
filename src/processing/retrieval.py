@@ -29,9 +29,7 @@ class RetrievedPassage:
     @property
     def source(self) -> str:
         return str(
-            self.metadata.get("source_file")
-            or self.metadata.get("source_path")
-            or "desconhecido"
+            self.metadata.get("source_file") or self.metadata.get("source_path") or "desconhecido"
         )
 
     @property
@@ -90,9 +88,7 @@ class Retriever:
     ) -> list[RetrievedPassage]:
         """Busca semântica com filtragem por metadados e reranqueamento."""
         if candidate_limit < limit:
-            raise ValueError(
-                "'candidate_limit' deve ser maior ou igual a 'limit'."
-            )
+            raise ValueError("'candidate_limit' deve ser maior ou igual a 'limit'.")
 
         candidates = self.vector_store.search(
             query,
@@ -114,7 +110,7 @@ class Retriever:
                 vector_distance=candidate.distance,
                 rerank_score=score,
             )
-            for candidate, score in zip(candidates, scores)
+            for candidate, score in zip(candidates, scores, strict=True)
         ]
 
         passages.sort(key=lambda passage: passage.rerank_score, reverse=True)

@@ -1,6 +1,6 @@
 import pytest
 
-from processing.retrieval import Retriever, RetrievedPassage, montar_contexto_vetorial
+from processing.retrieval import RetrievedPassage, Retriever, montar_contexto_vetorial
 from processing.store.vector_store import VectorStore
 
 
@@ -25,7 +25,9 @@ class FakeCollection:
         self.items = {}
 
     def upsert(self, ids, documents, metadatas, embeddings):
-        for item_id, document, metadata, embedding in zip(ids, documents, metadatas, embeddings):
+        for item_id, document, metadata, embedding in zip(
+            ids, documents, metadatas, embeddings, strict=True
+        ):
             self.items[item_id] = {
                 "document": document,
                 "metadata": metadata,
@@ -37,7 +39,9 @@ class FakeCollection:
 
         if where:
             key, value = next(iter(where.items()))
-            items = [(item_id, item) for item_id, item in items if item["metadata"].get(key) == value]
+            items = [
+                (item_id, item) for item_id, item in items if item["metadata"].get(key) == value
+            ]
 
         items = items[:n_results]
 
@@ -63,11 +67,13 @@ def make_store():
 
 def test_retrieve_reorders_candidates_by_rerank_score():
     store = make_store()
-    store.upsert_chunks([
-        Chunk("Texto A", {"source_file": "a.pdf"}),
-        Chunk("Texto B", {"source_file": "b.pdf"}),
-        Chunk("Texto C", {"source_file": "c.pdf"}),
-    ])
+    store.upsert_chunks(
+        [
+            Chunk("Texto A", {"source_file": "a.pdf"}),
+            Chunk("Texto B", {"source_file": "b.pdf"}),
+            Chunk("Texto C", {"source_file": "c.pdf"}),
+        ]
+    )
     reranker = FakeReranker({"Texto A": 1.0, "Texto B": 3.0, "Texto C": 2.0})
     retriever = Retriever(vector_store=store, reranker=reranker)
 
@@ -78,11 +84,13 @@ def test_retrieve_reorders_candidates_by_rerank_score():
 
 def test_retrieve_limit_truncates_after_rerank():
     store = make_store()
-    store.upsert_chunks([
-        Chunk("Texto A", {"source_file": "a.pdf"}),
-        Chunk("Texto B", {"source_file": "b.pdf"}),
-        Chunk("Texto C", {"source_file": "c.pdf"}),
-    ])
+    store.upsert_chunks(
+        [
+            Chunk("Texto A", {"source_file": "a.pdf"}),
+            Chunk("Texto B", {"source_file": "b.pdf"}),
+            Chunk("Texto C", {"source_file": "c.pdf"}),
+        ]
+    )
     reranker = FakeReranker({"Texto A": 1.0, "Texto B": 3.0, "Texto C": 2.0})
     retriever = Retriever(vector_store=store, reranker=reranker)
 
@@ -93,10 +101,12 @@ def test_retrieve_limit_truncates_after_rerank():
 
 def test_retrieve_applies_metadata_filter_before_rerank():
     store = make_store()
-    store.upsert_chunks([
-        Chunk("Documento financeiro", {"source_file": "a.pdf", "category": "financeiro"}),
-        Chunk("Documento juridico", {"source_file": "b.pdf", "category": "juridico"}),
-    ])
+    store.upsert_chunks(
+        [
+            Chunk("Documento financeiro", {"source_file": "a.pdf", "category": "financeiro"}),
+            Chunk("Documento juridico", {"source_file": "b.pdf", "category": "juridico"}),
+        ]
+    )
     reranker = FakeReranker({"Documento financeiro": 1.0, "Documento juridico": 1.0})
     retriever = Retriever(vector_store=store, reranker=reranker)
 

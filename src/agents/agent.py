@@ -79,8 +79,7 @@ def resposta_sem_informacao() -> AgentResponse:
     if contatos:
         linhas.append("Se precisar, fale com a área responsável:")
         linhas.extend(
-            f"- {contato.area}: {contato.contato} ({contato.assuntos})"
-            for contato in contatos
+            f"- {contato.area}: {contato.contato} ({contato.assuntos})" for contato in contatos
         )
     return AgentResponse(
         resposta="\n".join(linhas),

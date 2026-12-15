@@ -233,8 +233,8 @@ Guia completo em `deploy/README.md`. Resumo:
   - os documentos ficam no Object Storage e `baixar_documentos` os espelha por MD5;
   - um bucket vazio não apaga a pasta local, e objetos fora da pasta são ignorados.
 - **CI/CD** (`.github/workflows/deploy.yml`):
-  - em pull request roda só os testes;
-  - na `main`: testes → imagem arm64 no OCIR (runner ARM nativo) + `oci os object sync --delete` dos documentos → deploy por SSH (troca a tag em `.env`, `compose pull`/`up`) → health check com 30 tentativas.
+  - em pull request roda os testes e os linters: `ruff check` + `ruff format --check` no job de testes e, no job `lint`, `npm run lint` + `npm run format:check` (ESLint e Prettier só em `src/nexus_ai/web/`);
+  - na `main`: testes e lint → imagem arm64 no OCIR (runner ARM nativo) + `oci os object sync --delete` dos documentos → deploy por SSH (troca a tag em `.env`, `compose pull`/`up`) → health check com 30 tentativas.
 - **Estado:** os artefatos foram escritos e testados com fakes (`tests/test_oci_cloud.py`), mas **o build e o deploy nunca foram executados**. Não há Docker nem OCI CLI na máquina de desenvolvimento.
 
 Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/metricas` e `/api/v1/curadoria`, que o Caddy protege. O navegador vai pedir o login de manutenção para abrir o painel. Isso é esperado, mas vale confirmar a experiência no primeiro deploy.

@@ -31,9 +31,8 @@ def get_groq_api_key() -> str:
             return api_key
         raise ValueError("O segredo da Groq no OCI Vault está vazio.")
 
-    raise ValueError(
-        "GROQ_API_KEY não encontrada. Configure essa variável no arquivo .env."
-    )
+    raise ValueError("GROQ_API_KEY não encontrada. Configure essa variável no arquivo .env.")
+
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 

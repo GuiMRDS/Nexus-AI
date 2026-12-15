@@ -27,8 +27,7 @@ def test_categoria_vem_da_subpasta(tmp_path):
 RESPOSTA = AgentResponse(
     resposta="O plano Pro custa R$ 79,90 por mês.",
     fontes=[
-        Fonte(arquivo="04_planos_precos.csv", localizacao="linhas 2-4",
-              atualizado_em="2026-10-21"),
+        Fonte(arquivo="04_planos_precos.csv", localizacao="linhas 2-4", atualizado_em="2026-10-21"),
         Fonte(arquivo="02_faq_suporte.md", secao="Planos"),
     ],
     usou_rag=True,

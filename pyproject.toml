@@ -51,6 +51,7 @@ nexus_ai = ["web/*"]
 dev = [
     "pytest",
     "httpx",
+    "ruff>=0.17.7",
 ]
 
 # No Linux (container e CI), o PyTorch vem só com CPU: sem os pacotes CUDA,
@@ -66,3 +67,20 @@ explicit = true
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["data"]
+
+[tool.ruff.lint]
+# Erros (E/F/W), imports (I), sintaxe moderna (UP), bugs prováveis (B),
+# simplificações (SIM) e regras do próprio ruff (RUF).
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "E501",   # comprimento de linha fica com o ruff format
+    "RUF001", # travessões e aspas tipográficas nos textos em português são intencionais
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["nexus_ai", "agents", "processing", "maintenance"]

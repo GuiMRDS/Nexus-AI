@@ -10,7 +10,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_interacoes_criado_em ON interacoes(criado_em);
 
 
 def _agora() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _percentil(valores: list[int], percentil: float) -> int | None:
@@ -128,7 +128,7 @@ class MonitoringStore:
 
     def metricas(self, dias: int = 30, limite: int = 10) -> dict[str, Any]:
         """Indicadores do período: cobertura, feedback, latência e lacunas da base."""
-        inicio = (datetime.now(timezone.utc) - timedelta(days=dias)).isoformat(timespec="seconds")
+        inicio = (datetime.now(UTC) - timedelta(days=dias)).isoformat(timespec="seconds")
         with closing(self._connect()) as conn:
             linhas = conn.execute(
                 "SELECT i.criado_em, i.encontrou_resposta, i.latencia_ms, i.erro, f.avaliacao"

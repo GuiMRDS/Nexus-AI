@@ -25,6 +25,7 @@ def test_groq_api_key_vazia(monkeypatch):
     with pytest.raises(ValueError, match="GROQ_API_KEY não encontrada"):
         get_groq_api_key()
 
+
 def test_groq_model_configurado(monkeypatch):
     monkeypatch.setenv("GROQ_MODEL", "  llama-3.3-70b-versatile  ")
     assert get_groq_model() == "llama-3.3-70b-versatile"

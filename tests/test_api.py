@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
+import nexus_ai.api as api_module
 from nexus_ai.api import app
 from nexus_ai.schemas import AgentResponse, Fonte
-import nexus_ai.api as api_module
 
 client = TestClient(app)
 
@@ -54,6 +54,7 @@ def test_perguntar_trata_erro_do_provedor(monkeypatch):
     monkeypatch.setattr(api_module, "executar_agente", fake_executar_agente)
     response = client.post("/api/v1/perguntar", json={"pergunta": "Olá"})
     assert response.status_code == 502
+
 
 def test_perguntar_formata_resposta_para_o_canal(monkeypatch):
     def fake_executar_agente(_pergunta: str, _historico=None) -> AgentResponse:
@@ -108,11 +109,17 @@ def test_perguntar_repassa_historico_da_sessao(monkeypatch):
 
 
 def test_interacao_registrada_recebe_feedback_e_entra_nas_metricas(monkeypatch):
-    respostas = iter([
-        AgentResponse(resposta="R$ 79,90.", usou_rag=True, encontrou_resposta=True,
-                      fontes=[Fonte(arquivo="04_planos_precos.csv")]),
-        AgentResponse(resposta="Não encontrei essa informação.", encontrou_resposta=False),
-    ])
+    respostas = iter(
+        [
+            AgentResponse(
+                resposta="R$ 79,90.",
+                usou_rag=True,
+                encontrou_resposta=True,
+                fontes=[Fonte(arquivo="04_planos_precos.csv")],
+            ),
+            AgentResponse(resposta="Não encontrei essa informação.", encontrou_resposta=False),
+        ]
+    )
     monkeypatch.setattr(api_module, "executar_agente", lambda *_args: next(respostas))
 
     primeira = client.post("/api/v1/perguntar", json={"pergunta": "Quanto custa o Pro?"}).json()
@@ -121,7 +128,11 @@ def test_interacao_registrada_recebe_feedback_e_entra_nas_metricas(monkeypatch):
 
     feedback = client.post(
         "/api/v1/feedback",
-        json={"interacao_id": primeira["interacao_id"], "avaliacao": "negativo", "motivo": "Incompleta"},
+        json={
+            "interacao_id": primeira["interacao_id"],
+            "avaliacao": "negativo",
+            "motivo": "Incompleta",
+        },
     )
     assert feedback.status_code == 204
 

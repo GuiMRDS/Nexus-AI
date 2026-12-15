@@ -28,7 +28,9 @@ def chunk_section(
     text = section.text.strip()
     if not text:
         return []
-    pieces = _split_text_with_overlap(text, max_chars=max_chars, overlap_chars=overlap_chars, min_chars=min_chars)
+    pieces = _split_text_with_overlap(
+        text, max_chars=max_chars, overlap_chars=overlap_chars, min_chars=min_chars
+    )
     location_metadata = _location_metadata(section)
     return [(piece, location_metadata.copy()) for piece in pieces]
 
@@ -95,7 +97,9 @@ def _split_text_with_overlap(
             ]
             boundary = max(candidates)
             if boundary >= lower_bound:
-                end = boundary + (2 if text[boundary:boundary + 2] in {". ", "? ", "! ", "\n\n"} else 1)
+                end = boundary + (
+                    2 if text[boundary : boundary + 2] in {". ", "? ", "! ", "\n\n"} else 1
+                )
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
@@ -129,7 +133,9 @@ def _split_into_units(text: str, max_chars: int) -> list[str]:
                 if buffer:
                     units.append(buffer)
                     buffer = ""
-                units.extend(sentence[i : i + max_chars] for i in range(0, len(sentence), max_chars))
+                units.extend(
+                    sentence[i : i + max_chars] for i in range(0, len(sentence), max_chars)
+                )
                 continue
             candidate = f"{buffer} {sentence}".strip() if buffer else sentence
             if len(candidate) <= max_chars:
@@ -173,10 +179,12 @@ def _group_related_sections(sections: list[ExtractedSection]) -> list[ExtractedS
             previous = grouped[-1]
             previous.text = f"{previous.text}\n\n{section.text}"
         else:
-            grouped.append(ExtractedSection(
-                text=section.text,
-                location_type=section.location_type,
-                location=section.location,
-                section_title=section.section_title,
-            ))
+            grouped.append(
+                ExtractedSection(
+                    text=section.text,
+                    location_type=section.location_type,
+                    location=section.location,
+                    section_title=section.section_title,
+                )
+            )
     return grouped

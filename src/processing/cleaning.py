@@ -73,7 +73,9 @@ def clean_markdown(text: str) -> str:
     text = re.sub(r"(?<!\w)[*_]([^*_]+)[*_](?!\w)", r"\1", text)
     text = text.replace("`", "")
     # Converte pipes de tabelas Markdown em separadores legíveis.
-    text = re.sub(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$", "", text, flags=re.MULTILINE)
+    text = re.sub(
+        r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$", "", text, flags=re.MULTILINE
+    )
     text = re.sub(r"^\s*\|", "", text, flags=re.MULTILINE)
     text = re.sub(r"\|\s*$", "", text, flags=re.MULTILINE)
     text = re.sub(r"\s*\|\s*", " | ", text)

@@ -18,7 +18,13 @@
     "Gerando a resposta",
     "Validando números e fontes",
   ];
-  const REASONS = ["Incorreta", "Incompleta", "Fonte errada", "Desatualizada", "Não entendeu a pergunta"];
+  const REASONS = [
+    "Incorreta",
+    "Incompleta",
+    "Fonte errada",
+    "Desatualizada",
+    "Não entendeu a pergunta",
+  ];
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const els = {
@@ -59,10 +65,18 @@
       }
     },
     set(storage, key, value) {
-      try { storage.setItem(key, JSON.stringify(value)); } catch { /* modo privado/bloqueado */ }
+      try {
+        storage.setItem(key, JSON.stringify(value));
+      } catch {
+        /* modo privado/bloqueado */
+      }
     },
     remove(storage, key) {
-      try { storage.removeItem(key); } catch { /* idem */ }
+      try {
+        storage.removeItem(key);
+      } catch {
+        /* idem */
+      }
     },
   };
 
@@ -78,11 +92,19 @@
   }
 
   /* ------------------------------------------------------------ utilitários */
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const esc = (s) =>
+    String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
   const uid = () => Math.random().toString(36).slice(2, 10);
-  const hhmm = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const hhmm = (iso) =>
+    new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const pad = (n) => String(n).padStart(2, "0");
-  const brDate = (iso) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split("-").reverse().join("/") : iso || "");
+  const brDate = (iso) =>
+    iso && /^\d{4}-\d{2}-\d{2}/.test(iso)
+      ? iso.slice(0, 10).split("-").reverse().join("/")
+      : iso || "";
   const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
   const secs = (ms) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
   const icon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -101,11 +123,24 @@
         let html = "";
         let para = [];
         let list = [];
-        const flushPara = () => { if (para.length) html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; };
-        const flushList = () => { if (list.length) html += `<ul>${list.map((li) => `<li>${inline(li)}</li>`).join("")}</ul>`; list = []; };
+        const flushPara = () => {
+          if (para.length) html += `<p>${para.map(inline).join("<br>")}</p>`;
+          para = [];
+        };
+        const flushList = () => {
+          if (list.length)
+            html += `<ul>${list.map((li) => `<li>${inline(li)}</li>`).join("")}</ul>`;
+          list = [];
+        };
         for (const line of block.split("\n")) {
           const item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
-          if (item) { flushPara(); list.push(item[1]); } else { flushList(); if (line.trim()) para.push(line.trim()); }
+          if (item) {
+            flushPara();
+            list.push(item[1]);
+          } else {
+            flushList();
+            if (line.trim()) para.push(line.trim());
+          }
         }
         flushPara();
         flushList();
@@ -115,7 +150,9 @@
   }
 
   function scrollToEnd(behavior = "smooth") {
-    requestAnimationFrame(() => els.scroller.scrollTo({ top: els.scroller.scrollHeight, behavior }));
+    requestAnimationFrame(() =>
+      els.scroller.scrollTo({ top: els.scroller.scrollHeight, behavior }),
+    );
   }
 
   /* ------------------------------------------------------------ tema */
@@ -247,7 +284,8 @@
     if (miss) node.classList.add("is-miss");
 
     let html = "";
-    if (miss) html += `<span class="miss-flag">${icon("i-alert")}Sem respaldo na base de documentos</span>`;
+    if (miss)
+      html += `<span class="miss-flag">${icon("i-alert")}Sem respaldo na base de documentos</span>`;
     html += `<div class="answer">${rich(data.resposta)}</div>`;
 
     if (data.fontes && data.fontes.length) {
@@ -266,8 +304,10 @@
     }
     html += `<button class="act copy" data-copy aria-label="Copiar resposta com as fontes">${icon("i-copy")}<span>Copiar</span></button></div>`;
 
-    if (msg.feedback?.avaliacao === "negativo" && !msg.feedback.motivoEnviado) html += reasonsBox(msg);
-    if (msg.feedback?.agradecido) html += `<p class="thanks">Obrigado — o feedback ajuda a melhorar a base e o agente.</p>`;
+    if (msg.feedback?.avaliacao === "negativo" && !msg.feedback.motivoEnviado)
+      html += reasonsBox(msg);
+    if (msg.feedback?.agradecido)
+      html += `<p class="thanks">Obrigado — o feedback ajuda a melhorar a base e o agente.</p>`;
 
     body.innerHTML = html;
   }
@@ -277,7 +317,9 @@
     const chips = [
       fonte.area ? `<span class="chip area">${esc(fonte.area)}</span>` : "",
       fonte.localizacao ? `<span class="chip">${esc(fonte.localizacao)}</span>` : "",
-      fonte.atualizado_em ? `<span class="chip">atualizado em ${esc(brDate(fonte.atualizado_em))}</span>` : "",
+      fonte.atualizado_em
+        ? `<span class="chip">atualizado em ${esc(brDate(fonte.atualizado_em))}</span>`
+        : "",
     ].join("");
     return `<li class="src">
       <span class="src-num">${pad(i + 1)}</span>
@@ -309,7 +351,11 @@
     for (const msg of session.messages) {
       if (msg.role !== "bot" || !msg.data?.encontrou_resposta) continue;
       const question = session.messages.find((m) => m.id === msg.replyTo);
-      if (question) turns.push({ pergunta: question.text.slice(0, 4000), resposta: msg.data.resposta.slice(0, 7999) });
+      if (question)
+        turns.push({
+          pergunta: question.text.slice(0, 4000),
+          resposta: msg.data.resposta.slice(0, 7999),
+        });
     }
     return turns.slice(-MAX_TURNS);
   }
@@ -319,7 +365,13 @@
     const userMsg = { id: uid(), role: "user", text: text.trim(), at: new Date().toISOString() };
     const turns = history();
     session.messages.push(userMsg);
-    const botMsg = { id: uid(), role: "bot", replyTo: userMsg.id, at: new Date().toISOString(), loading: true };
+    const botMsg = {
+      id: uid(),
+      role: "bot",
+      replyTo: userMsg.id,
+      at: new Date().toISOString(),
+      loading: true,
+    };
     session.messages.push(botMsg);
     saveSession();
 
@@ -345,15 +397,23 @@
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const detail = typeof body.detail === "string" ? body.detail : "A pergunta não pôde ser processada.";
+        const detail =
+          typeof body.detail === "string" ? body.detail : "A pergunta não pôde ser processada.";
         throw new Error(detail);
       }
-      Object.assign(botMsg, { loading: false, error: null, data: body, at: new Date().toISOString() });
+      Object.assign(botMsg, {
+        loading: false,
+        error: null,
+        data: body,
+        at: new Date().toISOString(),
+      });
     } catch (err) {
       const offline = err instanceof TypeError;
       Object.assign(botMsg, {
         loading: false,
-        error: offline ? "Não foi possível conectar à API. Verifique se o servidor está no ar." : err.message,
+        error: offline
+          ? "Não foi possível conectar à API. Verifique se o servidor está no ar."
+          : err.message,
         retry: { question, turns },
       });
     } finally {
@@ -400,7 +460,11 @@
     const res = await fetch(API.feedback, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ interacao_id: msg.data.interacao_id, avaliacao, motivo: motivo || null }),
+      body: JSON.stringify({
+        interacao_id: msg.data.interacao_id,
+        avaliacao,
+        motivo: motivo || null,
+      }),
     });
     if (!res.ok) throw new Error("Falha ao enviar feedback");
   }
@@ -419,7 +483,10 @@
     } catch {
       msg.feedback = previous;
       fillBot(node, msg);
-      $(".actions", node).insertAdjacentHTML("afterend", `<p class="thanks" style="color:var(--danger)">Não foi possível registrar o feedback agora.</p>`);
+      $(".actions", node).insertAdjacentHTML(
+        "afterend",
+        `<p class="thanks" style="color:var(--danger)">Não foi possível registrar o feedback agora.</p>`,
+      );
     }
   }
 
@@ -468,7 +535,10 @@
   async function loadPanel() {
     els.panelBody.innerHTML = `<p class="panel-loading">Carregando métricas…</p>`;
     try {
-      const [mRes, cRes] = await Promise.all([fetch(API.metrics(panelDays), { cache: "no-store" }), fetch(API.curation, { cache: "no-store" })]);
+      const [mRes, cRes] = await Promise.all([
+        fetch(API.metrics(panelDays), { cache: "no-store" }),
+        fetch(API.curation, { cache: "no-store" }),
+      ]);
       if (!mRes.ok) throw new Error();
       const metrics = await mRes.json();
       const curation = cRes.ok ? await cRes.json() : null;
@@ -502,20 +572,32 @@
 
     html += `<section class="p-section"><h3>03 // Lacunas na base</h3>
       <p class="hint">Perguntas recorrentes sem resposta podem indicar um documento que falta.</p>
-      ${m.perguntas_sem_resposta.length
-        ? `<ol class="rows">${m.perguntas_sem_resposta.map((q) => `<li><span class="count">${q.ocorrencias}<small>×</small></span>
-            <div><div class="q">${esc(q.pergunta)}</div><div class="meta">última em ${esc(brDate(q.ultima_vez))}</div></div></li>`).join("")}</ol>`
-        : `<p class="empty-ok"><b>Nenhuma lacuna</b> registrada no período.</p>`}
+      ${
+        m.perguntas_sem_resposta.length
+          ? `<ol class="rows">${m.perguntas_sem_resposta
+              .map(
+                (q) => `<li><span class="count">${q.ocorrencias}<small>×</small></span>
+            <div><div class="q">${esc(q.pergunta)}</div><div class="meta">última em ${esc(brDate(q.ultima_vez))}</div></div></li>`,
+              )
+              .join("")}</ol>`
+          : `<p class="empty-ok"><b>Nenhuma lacuna</b> registrada no período.</p>`
+      }
     </section>`;
 
     html += `<section class="p-section"><h3>04 // Respostas mal avaliadas</h3>
       <p class="hint">Indicam ajustes no prompt, na recuperação ou no conteúdo dos documentos.</p>
-      ${m.respostas_mal_avaliadas.length
-        ? `<ol class="rows">${m.respostas_mal_avaliadas.map((r) => `<li><span class="count flag">${icon("i-down")}</span>
+      ${
+        m.respostas_mal_avaliadas.length
+          ? `<ol class="rows">${m.respostas_mal_avaliadas
+              .map(
+                (r) => `<li><span class="count flag">${icon("i-down")}</span>
             <div><div class="q">${esc(r.pergunta)}</div>
             <div class="meta">${esc(brDate(r.criado_em))}${r.fontes?.length ? " · " + r.fontes.map((f) => esc(f.arquivo)).join(", ") : ""}</div>
-            ${r.motivo ? `<span class="reason">${esc(r.motivo)}</span>` : ""}</div></li>`).join("")}</ol>`
-        : `<p class="empty-ok"><b>Nenhuma</b> avaliação negativa no período.</p>`}
+            ${r.motivo ? `<span class="reason">${esc(r.motivo)}</span>` : ""}</div></li>`,
+              )
+              .join("")}</ol>`
+          : `<p class="empty-ok"><b>Nenhuma</b> avaliação negativa no período.</p>`
+      }
     </section>`;
 
     if (c) {
@@ -523,16 +605,30 @@
       for (const p of c.pendencias) (groups[p.responsavel] ||= []).push(p);
       html += `<section class="p-section"><h3>05 // Curadoria de conteúdo</h3>
         <p class="hint">Revisão a cada ${c.prazo_dias} dias pelo responsável de cada área. ${c.documentos_inventariados} documentos no inventário.</p>
-        ${c.pendencias.length || c.arquivos_sem_inventario.length
-          ? `<ol class="rows">${Object.entries(groups).map(([owner, items]) => items.map((p) => `<li>
+        ${
+          c.pendencias.length || c.arquivos_sem_inventario.length
+            ? `<ol class="rows">${Object.entries(groups)
+                .map(([owner, items]) =>
+                  items
+                    .map(
+                      (p) => `<li>
                 <span class="count">${esc(p.documento.replace("DOC-", ""))}</span>
                 <div><div class="owner">${esc(owner)}</div><div class="q">${esc(p.nome)}</div>
-                <ul>${p.motivos.map((mo) => `<li>${esc(mo)}</li>`).join("")}</ul></div></li>`).join("")).join("")}
-              ${c.arquivos_sem_inventario.map((f) => `<li><span class="count flag">${icon("i-doc")}</span>
+                <ul>${p.motivos.map((mo) => `<li>${esc(mo)}</li>`).join("")}</ul></div></li>`,
+                    )
+                    .join(""),
+                )
+                .join("")}
+              ${c.arquivos_sem_inventario
+                .map(
+                  (f) => `<li><span class="count flag">${icon("i-doc")}</span>
                 <div><div class="owner">Sem inventário</div><div class="q">${esc(f)}</div>
-                <div class="meta">Indexado, mas sem registro em 05_inventario_documental.csv</div></div></li>`).join("")}
+                <div class="meta">Indexado, mas sem registro em 05_inventario_documental.csv</div></div></li>`,
+                )
+                .join("")}
             </ol>`
-          : `<p class="empty-ok"><b>Tudo revisado</b> dentro do prazo.</p>`}
+            : `<p class="empty-ok"><b>Tudo revisado</b> dentro do prazo.</p>`
+        }
       </section>`;
     }
 
@@ -550,28 +646,38 @@
     const days = [];
     const today = new Date();
     for (let i = m.periodo_dias - 1; i >= 0; i -= 1) {
-      const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - i));
+      const d = new Date(
+        Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - i),
+      );
       const key = d.toISOString().slice(0, 10);
       days.push(byDay[key] || { dia: key, total: 0, sem_resposta: 0 });
     }
     const max = Math.max(1, ...days.map((d) => d.total));
     const every = Math.ceil(days.length / 7);
-    const bars = days.map((d, i) => {
-      const answered = d.total - d.sem_resposta;
-      return `<div class="bar">
+    const bars = days
+      .map((d, i) => {
+        const answered = d.total - d.sem_resposta;
+        return `<div class="bar">
         <span class="bar-tip">${brDate(d.dia)} · ${d.total} perguntas · ${d.sem_resposta} sem resposta</span>
         <span class="bar-total" style="height:${(answered / max) * 100}%;animation-delay:${i * 12}ms"></span>
         <span class="bar-miss" style="height:${(d.sem_resposta / max) * 100}%;animation-delay:${i * 12}ms"></span>
         ${i % every === 0 || i === days.length - 1 ? `<span class="bar-day">${brDate(d.dia).slice(0, 5)}</span>` : ""}
       </div>`;
-    }).join("");
+      })
+      .join("");
     return `<div class="bars">${bars}</div>
       <div class="legend"><span><i style="background:#2a2a2a"></i>Respondidas</span><span><i style="background:var(--signal)"></i>Sem resposta</span></div>`;
   }
 
   /* ------------------------------------------------------------ trilho (mobile) */
-  function openRail() { els.rail.classList.add("is-open"); els.scrim.hidden = false; }
-  function closeRail() { els.rail.classList.remove("is-open"); els.scrim.hidden = true; }
+  function openRail() {
+    els.rail.classList.add("is-open");
+    els.scrim.hidden = false;
+  }
+  function closeRail() {
+    els.rail.classList.remove("is-open");
+    els.scrim.hidden = true;
+  }
 
   /* ------------------------------------------------------------ eventos */
   function bind() {
@@ -593,7 +699,10 @@
       els.input.style.height = "auto";
       els.input.style.height = `${Math.min(els.input.scrollHeight, 180)}px`;
     };
-    els.input.addEventListener("input", () => { autosize(); updateSend(); });
+    els.input.addEventListener("input", () => {
+      autosize();
+      updateSend();
+    });
 
     document.querySelectorAll(".suggestion").forEach((card) => {
       card.addEventListener("mousemove", (e) => {
@@ -618,7 +727,8 @@
         const list = msg.feedback.motivos;
         const value = reason.dataset.reason;
         const at = list.indexOf(value);
-        if (at >= 0) list.splice(at, 1); else list.push(value);
+        if (at >= 0) list.splice(at, 1);
+        else list.push(value);
         reason.setAttribute("aria-pressed", String(at < 0));
         return;
       }
@@ -630,7 +740,10 @@
         navigator.clipboard?.writeText(text).then(() => {
           copy.classList.add("is-done");
           copy.innerHTML = `${icon("i-check")}<span>Copiado</span>`;
-          setTimeout(() => { copy.classList.remove("is-done"); copy.innerHTML = `${icon("i-copy")}<span>Copiar</span>`; }, 1800);
+          setTimeout(() => {
+            copy.classList.remove("is-done");
+            copy.innerHTML = `${icon("i-copy")}<span>Copiar</span>`;
+          }, 1800);
         });
         return;
       }
@@ -653,7 +766,9 @@
     els.history.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-target]");
       if (!btn) return;
-      document.getElementById(`m-${btn.dataset.target}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document
+        .getElementById(`m-${btn.dataset.target}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
       closeRail();
     });
 
@@ -687,10 +802,12 @@
     $("#panel-refresh").addEventListener("click", loadPanel);
     els.panel.querySelectorAll(".seg button").forEach((b) =>
       b.addEventListener("click", () => {
-        els.panel.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("is-on", x === b));
+        els.panel
+          .querySelectorAll(".seg button")
+          .forEach((x) => x.classList.toggle("is-on", x === b));
         panelDays = Number(b.dataset.days);
         loadPanel();
-      })
+      }),
     );
 
     $("#menu-btn").addEventListener("click", openRail);
@@ -711,12 +828,18 @@
     for (const msg of session.messages) {
       if (msg.role === "bot" && msg.loading) {
         const q = session.messages.find((m) => m.id === msg.replyTo);
-        Object.assign(msg, { loading: false, error: "A resposta foi interrompida.", retry: { question: q?.text || "", turns: [] } });
+        Object.assign(msg, {
+          loading: false,
+          error: "A resposta foi interrompida.",
+          retry: { question: q?.text || "", turns: [] },
+        });
       }
     }
     renderAll();
     // As fontes web chegam depois do primeiro render e mudam a altura do texto.
-    document.fonts?.ready.then(() => { if (session.messages.length) scrollToEnd("auto"); });
+    document.fonts?.ready.then(() => {
+      if (session.messages.length) scrollToEnd("auto");
+    });
     bind();
     runLoader();
     updateSend();
