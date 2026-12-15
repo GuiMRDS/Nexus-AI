@@ -15,6 +15,9 @@ from processing.retrieval import (
 )
 
 RESPOSTA_NAO_ENCONTRADA = "Não encontrei essa informação nos documentos disponíveis."
+# Trechos enviados ao LLM e candidatos da busca vetorial que passam pelo reranker.
+LIMITE_TRECHOS = 5
+LIMITE_CANDIDATOS = 20
 
 
 @lru_cache(maxsize=1)
@@ -172,7 +175,7 @@ def _gerar(
     return structured_response
 
 
-def _resumo_trecho(passage: RetrievedPassage) -> dict[str, Any]:
+def resumo_trecho(passage: RetrievedPassage) -> dict[str, Any]:
     return {
         "arquivo": passage.source,
         "secao": passage.metadata.get("section_title") or None,
@@ -183,12 +186,19 @@ def _resumo_trecho(passage: RetrievedPassage) -> dict[str, Any]:
     }
 
 
+def consulta_com_historico(pergunta: str, historico: list[Turno]) -> str:
+    """Consulta da segunda busca: a pergunta anterior dá o assunto à de continuação."""
+    return f"{historico[-1].pergunta} {pergunta}"
+
+
 def _buscar(consulta: str, diagnostico: Diagnostico) -> Recuperacao:
-    recuperacao = get_retriever().retrieve_detalhado(consulta, limit=5, candidate_limit=20)
+    recuperacao = get_retriever().retrieve_detalhado(
+        consulta, limit=LIMITE_TRECHOS, candidate_limit=LIMITE_CANDIDATOS
+    )
     for etapa, ms in recuperacao.tempos_ms.items():
         diagnostico.somar_tempo(etapa, ms)
     diagnostico.consulta = consulta
-    diagnostico.candidatos = [_resumo_trecho(p) for p in recuperacao.candidatos]
+    diagnostico.candidatos = [resumo_trecho(p) for p in recuperacao.candidatos]
     return recuperacao
 
 
@@ -210,7 +220,7 @@ def _recuperar(
         return relevantes
 
     diagnostico.consulta_com_historico = True
-    consulta = f"{historico[-1].pergunta} {pergunta}"
+    consulta = consulta_com_historico(pergunta, historico)
     return filtrar_por_relevancia(_buscar(consulta, diagnostico).passages, min_score)
 
 
@@ -240,7 +250,7 @@ def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> Agen
         return resposta_sem_informacao("sem_trechos", diagnostico)
 
     diagnostico.trechos_usados = [
-        {**_resumo_trecho(p), "documento": n, "texto": p.text}
+        {**resumo_trecho(p), "documento": n, "texto": p.text}
         for n, p in enumerate(relevantes, start=1)
     ]
     contexto = montar_contexto_vetorial(relevantes)
