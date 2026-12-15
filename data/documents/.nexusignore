@@ -1,0 +1,12 @@
+# Arquivos fora do índice vetorial (lido por index_documents.py e sync_documents.py).
+# Um padrão glob por linha, relativo a esta pasta ou só o nome do arquivo.
+
+# Dívida 3: o FAQ existe em PDF (leitura) e Markdown (edição). O inventário pede
+# para indexar só um; o Markdown fica porque é dividido por pergunta e as fontes
+# citam a seção, enquanto o PDF vira blocos de página com várias respostas juntas.
+suporte/02_faq_suporte.pdf
+
+# Dívida 5: arquivos de controle da curadoria, não de conteúdo para o usuário.
+# Os contatos (07_contatos_areas.md) continuam indexados de propósito.
+05_inventario_documental.csv
+06_plano_coleta_organizacao.md

@@ -1,11 +1,44 @@
 """Funções de alto nível para indexação de documentos."""
 
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
 from processing.extractors import SUPPORTED_EXTENSIONS
 from processing.pipeline import processar_documento
 from processing.store.vector_store import VectorStore
+
+# Lista, na raiz da pasta de documentos, os arquivos que ficam fora do índice
+# (cópias em outro formato, arquivos de controle). Um padrão glob por linha,
+# relativo à raiz ou só o nome do arquivo; linhas com # são comentários.
+IGNORE_FILE = ".nexusignore"
+
+
+def padroes_ignorados(root: str | Path) -> list[str]:
+    try:
+        linhas = (Path(root) / IGNORE_FILE).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    return [
+        linha.strip() for linha in linhas if linha.strip() and not linha.lstrip().startswith("#")
+    ]
+
+
+def arquivos_indexaveis(directory: str | Path, recursive: bool = True) -> list[Path]:
+    """Arquivos com extensão suportada que não estão no `.nexusignore`, em ordem."""
+    root = Path(directory)
+    padroes = padroes_ignorados(root)
+    extensions = {str(extension).lower() for extension in SUPPORTED_EXTENSIONS}
+    paths = root.rglob("*") if recursive else root.glob("*")
+    arquivos = []
+    for path in sorted(paths):
+        if not path.is_file() or path.suffix.lower() not in extensions:
+            continue
+        relativo = path.relative_to(root).as_posix()
+        if any(fnmatch(relativo, p) or fnmatch(path.name, p) for p in padroes):
+            continue
+        arquivos.append(path)
+    return arquivos
 
 
 def index_document(
@@ -72,10 +105,6 @@ def index_directory(
 
     store = vector_store or VectorStore()
 
-    extensions = {str(extension).lower() for extension in SUPPORTED_EXTENSIONS}
-
-    paths = root.rglob("*") if recursive else root.glob("*")
-
     summary: dict[str, Any] = {
         "directory": str(root),
         "files_found": 0,
@@ -84,13 +113,7 @@ def index_directory(
         "errors": [],
     }
 
-    for path in sorted(paths):
-        if not path.is_file():
-            continue
-
-        if path.suffix.lower() not in extensions:
-            continue
-
+    for path in arquivos_indexaveis(root, recursive):
         summary["files_found"] += 1
 
         try:

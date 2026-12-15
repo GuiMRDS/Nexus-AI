@@ -2,7 +2,7 @@
 
 Um manifesto JSON guarda o hash de cada arquivo indexado. A cada execução:
 - arquivos novos ou com conteúdo alterado são reprocessados e reindexados;
-- arquivos que sumiram da pasta têm seus trechos removidos do índice;
+- arquivos que sumiram da pasta, ou entraram no `.nexusignore`, saem do índice;
 - arquivos sem mudança são ignorados (nenhum embedding é recalculado).
 """
 
@@ -15,8 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from processing.extractors import SUPPORTED_EXTENSIONS
-from processing.store.indexing import category_from_path, index_document
+from processing.store.indexing import arquivos_indexaveis, category_from_path, index_document
 from processing.store.vector_store import VectorStore
 
 MANIFEST_FILE = "manifest.json"
@@ -66,9 +65,6 @@ def sync_directory(
     previous = _load_manifest(manifest_file)
     current: dict[str, dict[str, Any]] = {}
 
-    extensions = {str(extension).lower() for extension in SUPPORTED_EXTENSIONS}
-    paths = root.rglob("*") if recursive else root.glob("*")
-
     summary: dict[str, Any] = {
         "directory": str(root),
         "added": [],
@@ -79,10 +75,7 @@ def sync_directory(
         "errors": [],
     }
 
-    for path in sorted(paths):
-        if not path.is_file() or path.suffix.lower() not in extensions:
-            continue
-
+    for path in arquivos_indexaveis(root, recursive):
         key = str(path.resolve())
         digest = file_hash(path)
         known = previous.get(key)
