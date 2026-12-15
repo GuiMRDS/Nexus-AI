@@ -72,7 +72,7 @@ src/
     └── relatorio_avaliacao.py  # JSON, Markdown e PNG em docs/resultados/
 scripts/                        # CLIs finas sobre os módulos acima
 docs/resultados/                # relatórios de avaliação versionados + README com as decisões
-tests/                          # 124 testes
+tests/                          # 125 testes
 deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env.example, README
 ```
 
@@ -191,6 +191,7 @@ Interface (`web/`):
   - `data/avaliacao/perguntas.jsonl`: 99 casos com `id`, `categoria` (7: factual, numerico, calculo, multi_turno, fora_do_escopo, limitrofe, adversarial), `pergunta`, `deve_responder`, `esperado`, `proibido`, `fontes_esperadas` (`{arquivo, secao}`) e `historico`; linhas com `//` são ignoradas;
   - **recuperação** (`avaliar_recuperacao`, sem LLM): reproduz `_recuperar` do agente com um `Buscador` (`buscar_no_indice` no real, fake nos testes) e mede recall@5 (reranker e ordem vetorial), recall@20, MRR, nDCG@5 (ideal sobre os 20 candidatos) e top 5 com o mesmo documento em dois formatos. `score_decisao` = maior score entre a busca da pergunta e a busca com histórico; `curva_limiar` usa esse valor;
   - **geração** (`avaliar`): cobertura, conteúdo, recusa correta, falsos positivos, `proibido`, e do `Diagnostico`: rejeição na 1ª tentativa, fallback por validação, tokens, custo e tempos por etapa (p50/p95). `juiz` opcional (`maintenance/juiz.py`, prompt versionado com hash no relatório); falha do juiz não interrompe;
+  - ao receber um 429 (limite do provedor), `avaliar` para de chamar o LLM e marca os casos restantes com erro; `anteriores` (`--retomar <json>`) reaproveita os casos sem erro de um relatório do mesmo modelo e conjunto (o relatório registra `retomado_de`). No plano gratuito da Groq, o `gpt-oss-120b` tem 100 requisições por dia;
   - `usando_modelo` troca `GROQ_MODEL` temporariamente e limpa o cache do agente;
   - `candidato_aprovado` exige cobertura e conteúdo maiores ou iguais aos da referência, falsos positivos menores ou iguais e zero erros.
 - `maintenance/relatorio_avaliacao.py`: grava `docs/resultados/AAAA-MM-DD_<commit>[_recuperacao].{json,md}` e `_limiar.png` (matplotlib, extra `avaliacao`). O commit leva `-sujo` se houver alterações não commitadas.
@@ -257,13 +258,13 @@ Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/
 uv run pytest
 ```
 
-São 124 testes em 16 arquivos:
+São 125 testes em 16 arquivos:
 
 | Arquivo | Testes |
 | --- | ---: |
 | api | 22 |
 | config | 17 |
-| avaliacao | 14 |
+| avaliacao | 15 |
 | retrieval | 9 |
 | agent | 8 |
 | validation | 8 |
@@ -286,7 +287,7 @@ Histórico de execuções:
   - Antes da correção, isso quebrava `tests/test_agent.py` e `test_maintenance.py::test_usando_modelo_restaura_variavel`, porque `agents/agent.py` importava LangChain/LangGraph no topo do módulo.
   - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
   - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
-- **2026-12-15:** 124/124 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
+- **2026-12-15:** 125/125 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.
@@ -325,6 +326,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 11. `source_path` absoluto no índice e no manifesto: mover a pasta do projeto duplica os trechos na sincronização.
 12. A busca com histórico só roda quando a primeira falha: na troca de assunto (`mt-10`) ela traz o assunto antigo para o LLM; numa continuação ambígua (`mt-07`) a primeira passa com trechos errados.
 13. `07_contatos_areas.md` vira um trecho com a tabela inteira; "e-mail do comercial" e "contato de Produto" não o trazem para o top 5 (`fat-08`, `fat-10`).
+14. O `gpt-oss-120b` às vezes devolve o próprio JSON Schema em vez de `RespostaGerada` (`StructuredOutputValidationError` em 3 de 64 casos executados em 2026-12-15: `fat-03`, `mt-01`, `mt-04`). `_gerar` propaga a exceção e a API responde 502; tratar como falha de geração (nova tentativa ou fallback) exige medir antes e depois.
 
 ### Próximas etapas sugeridas
 1. Resolver o bloqueio do `ormsgpack` no ambiente local (a API real depende dele) ou passar a usar WSL/Docker.

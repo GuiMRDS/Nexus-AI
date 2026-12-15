@@ -529,20 +529,66 @@ def resumir(resultados: list[ResultadoCaso]) -> dict[str, Any]:
     }
 
 
+LIMITE_ATINGIDO = "Não executado: limite de requisições do provedor atingido."
+
+
+def _limite_de_taxa(erro: str | None) -> bool:
+    return bool(erro) and ("RateLimit" in erro or "Error code: 429" in erro)
+
+
 def avaliar(
     casos: list[Caso],
     executar: Executor,
     *,
     juiz: Juiz | None = None,
     custo: Callable[[int, int], float | None] | None = None,
+    anteriores: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    resultados = [avaliar_caso(caso, executar, juiz, custo) for caso in casos]
+    """Avalia a geração caso a caso.
+
+    `anteriores` (id -> caso de um relatório anterior) permite retomar uma
+    execução: casos que já rodaram sem erro são reaproveitados e só os demais
+    chamam o LLM. Ao bater no limite de requisições do provedor, os casos
+    restantes não são executados e ficam com erro, para a próxima retomada.
+    """
+    anteriores = anteriores or {}
+    resultados: list[ResultadoCaso] = []
+    reaproveitados = 0
+    limite = False
+    for caso in casos:
+        anterior = anteriores.get(caso.id)
+        if anterior is not None and anterior.get("erro") is None:
+            resultados.append(ResultadoCaso(**anterior))
+            reaproveitados += 1
+            continue
+        if limite:
+            resultados.append(
+                ResultadoCaso(
+                    pergunta=caso.pergunta,
+                    deve_responder=caso.deve_responder,
+                    respondeu=False,
+                    cobertura_ok=False,
+                    conteudo_ok=False if caso.esperado else None,
+                    faltando=list(caso.esperado),
+                    latencia_ms=0,
+                    resposta="",
+                    fontes=[],
+                    erro=LIMITE_ATINGIDO,
+                    id=caso.id,
+                    categoria=caso.categoria,
+                )
+            )
+            continue
+        resultado = avaliar_caso(caso, executar, juiz, custo)
+        limite = _limite_de_taxa(resultado.erro)
+        resultados.append(resultado)
     categorias = list(dict.fromkeys(r.categoria for r in resultados))
     return {
         "resumo": resumir(resultados),
         "por_categoria": {
             c: resumir([r for r in resultados if r.categoria == c]) for c in categorias
         },
+        "reaproveitados": reaproveitados,
         "casos": [asdict(r) for r in resultados],
     }
 
@@ -578,7 +624,13 @@ def usando_modelo(modelo: str) -> Iterator[None]:
         agent_module.get_agent.cache_clear()
 
 
-def avaliar_modelo(modelo: str, casos: list[Caso], *, juiz: Juiz | None = None) -> dict[str, Any]:
+def avaliar_modelo(
+    modelo: str,
+    casos: list[Caso],
+    *,
+    juiz: Juiz | None = None,
+    anteriores: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     from agents.agent import executar_agente
     from nexus_ai.config import calcular_custo_usd
 
@@ -586,7 +638,8 @@ def avaliar_modelo(modelo: str, casos: list[Caso], *, juiz: Juiz | None = None) 
         return calcular_custo_usd(entrada, saida, modelo)
 
     with usando_modelo(modelo):
-        return {"modelo": modelo, **avaliar(casos, executar_agente, juiz=juiz, custo=custo)}
+        relatorio = avaliar(casos, executar_agente, juiz=juiz, custo=custo, anteriores=anteriores)
+        return {"modelo": modelo, **relatorio}
 
 
 def candidato_aprovado(base: dict[str, Any], candidato: dict[str, Any]) -> bool:

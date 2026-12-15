@@ -12,9 +12,11 @@ Requer o índice vetorial já criado (`scripts/index_documents.py` ou `sync_docu
 """
 
 import argparse
+import json
 import os
 import sys
 from collections import Counter
+from pathlib import Path
 
 from maintenance.avaliacao import (
     CATEGORIAS,
@@ -24,7 +26,7 @@ from maintenance.avaliacao import (
     buscar_no_indice,
     carregar_casos,
 )
-from maintenance.relatorio_avaliacao import DEFAULT_SAIDA, metadados, salvar
+from maintenance.relatorio_avaliacao import DEFAULT_SAIDA, hash_arquivo, metadados, salvar
 from nexus_ai.config import get_groq_model, get_min_relevance
 
 
@@ -39,6 +41,15 @@ def _indice() -> dict:
     metas = colecao.get(include=["metadatas"])["metadatas"]
     arquivos = Counter(str(m.get("source_file")) for m in metas)
     return {"trechos": len(metas), "arquivos": sorted(arquivos)}
+
+
+def _casos_anteriores(caminho: str, modelo: str, dataset: str) -> dict:
+    """Casos de um relatório anterior, se forem do mesmo modelo e do mesmo conjunto."""
+    anterior = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    meta = anterior["metadados"]
+    if meta["modelo"] != modelo or meta["dataset"]["sha256"] != hash_arquivo(dataset):
+        raise SystemExit("--retomar exige o mesmo modelo e o mesmo conjunto de avaliação.")
+    return {caso["id"]: caso for caso in anterior["geracao"]["casos"]}
 
 
 def _configuracao(limiar: float) -> dict:
@@ -70,6 +81,11 @@ def main() -> int:
     )
     parser.add_argument("--rotulo", default=None, help="Rótulo do relatório (ex.: v0.2).")
     parser.add_argument("--categorias", nargs="+", choices=CATEGORIAS, default=None)
+    parser.add_argument(
+        "--retomar",
+        default=None,
+        help="JSON de uma execução anterior: reaproveita os casos sem erro e roda só os demais.",
+    )
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
     parser.add_argument("--saida", default=str(DEFAULT_SAIDA))
     args = parser.parse_args()
@@ -91,6 +107,7 @@ def main() -> int:
 
     modelo = None
     geracao = None
+    retomado_de = None
     juiz_info = None
     if not args.sem_llm:
         modelo = args.modelo or get_groq_model()
@@ -101,12 +118,17 @@ def main() -> int:
             modelo_juiz = args.modelo_juiz or modelo
             juiz = criar_juiz(modelo_juiz)
             juiz_info = {"modelo": modelo_juiz, **versao_prompt()}
+        anteriores = None
+        if args.retomar:
+            anteriores = _casos_anteriores(args.retomar, modelo, args.dataset)
+            retomado_de = Path(args.retomar).name
         print(f"Geração com {modelo}...", flush=True)
-        geracao = avaliar_modelo(modelo, casos, juiz=juiz)
+        geracao = avaliar_modelo(modelo, casos, juiz=juiz, anteriores=anteriores)
         g = geracao["resumo"]
         print(
             f"  cobertura {_pct(g['cobertura'])}  conteúdo {_pct(g['conteudo'])}"
             f"  falsos positivos {g['falsos_positivos']}  erros {g['erros']}"
+            f"  reaproveitados {geracao['reaproveitados']}"
         )
 
     relatorio = {
@@ -119,13 +141,17 @@ def main() -> int:
             indice=_indice(),
             juiz=juiz_info,
             rotulo=args.rotulo,
-        ),
+        )
+        | {"retomado_de": retomado_de},
         "recuperacao": recuperacao,
         "geracao": geracao,
     }
     for arquivo in salvar(relatorio, args.saida, limiar_escolhido=args.limiar_escolhido):
         print(f"Gravado: {arquivo}")
-    return 1 if geracao and geracao["resumo"]["erros"] else 0
+    if geracao and geracao["resumo"]["erros"]:
+        print(f"Atenção: {geracao['resumo']['erros']} casos com erro; use --retomar <json>.")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

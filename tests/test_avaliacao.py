@@ -358,3 +358,30 @@ def test_salvar_grava_json_e_markdown(tmp_path):
     assert "## Geração e alucinação" in md
     assert "nenhuma fonte esperada no top 5" in md
     assert "faltou ['x']" in md
+
+
+def test_limite_de_requisicoes_interrompe_e_retomada_reaproveita():
+    casos = [Caso(p, True, [], [], id=p) for p in ("a", "b", "c")]
+    chamadas = []
+
+    def executar(pergunta, _historico):
+        chamadas.append(pergunta)
+        if pergunta == "b":
+            raise RuntimeError("RateLimitError: Error code: 429 - requests per day")
+        return _resposta("ok")
+
+    primeira = avaliar(casos, executar)
+
+    assert chamadas == ["a", "b"]  # "c" nem é tentado depois do 429
+    assert "limite de requisições" in primeira["casos"][2]["erro"]
+    assert primeira["resumo"]["erros"] == 2
+
+    chamadas.clear()
+    anteriores = {c["id"]: c for c in primeira["casos"]}
+    segunda = avaliar(
+        casos, lambda p, _h: (chamadas.append(p), _resposta("ok"))[1], anteriores=anteriores
+    )
+
+    assert chamadas == ["b", "c"]
+    assert segunda["reaproveitados"] == 1
+    assert segunda["resumo"]["erros"] == 0

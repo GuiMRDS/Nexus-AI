@@ -302,6 +302,11 @@ def gerar_markdown(relatorio: dict[str, Any], grafico: str | None = None) -> str
         "",
         f"- Data: {meta['gerado_em']}",
         f"- Commit: `{meta['commit']}`",
+        *(
+            [f"- Retomado de: `{meta['retomado_de']}` (casos sem erro reaproveitados)"]
+            if meta.get("retomado_de")
+            else []
+        ),
         f"- Modo: {meta['modo']}",
         f"- Modelo: {meta['modelo'] or '— (sem LLM)'}",
         f"- Conjunto: `{meta['dataset']['arquivo']}` ({meta['dataset']['casos']} casos, "
