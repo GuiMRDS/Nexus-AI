@@ -18,6 +18,7 @@ uv run pytest                                        # suíte completa
 uv run pytest tests/test_agent.py -q                 # um arquivo
 uv run python scripts/index_documents.py --no-ocr    # indexa data/documents
 uv run uvicorn nexus_ai.api:app --port 8000          # API + chat web
+uv run --extra avaliacao python scripts/avaliar.py --sem-llm  # avaliação da recuperação (sem Groq)
 uv run ruff check --fix && uv run ruff format        # lint + formatação do Python
 npm ci && npm run check                              # ESLint + Prettier do chat web
 npm run format                                       # aplica o Prettier
@@ -39,6 +40,7 @@ Dependências vêm do `pyproject.toml`/`uv.lock`; o `requirements.txt` é legado
 - Recuperação, geração e validação ficam separadas. A validação é determinística (citações `[Documento N]` válidas, todo número da resposta presente nos trechos ou na pergunta) e permite **uma** nova geração antes do fallback.
 - Sem trecho acima de `NEXUS_MIN_RELEVANCE`, o agente responde o fallback **sem chamar o LLM**.
 - Imports de LangChain/LangGraph ficam **dentro** de `get_agent()`: no Windows de desenvolvimento o Smart App Control bloqueia a DLL do `ormsgpack`, e import no topo do módulo quebra a suíte. Modelos e agente carregam sob demanda (`lru_cache`).
+- Números publicados no README saem de relatórios gerados por `scripts/avaliar.py` e commitados em `docs/resultados/`; nunca escreva números à mão.
 - Testes usam LLM, modelos e coleções falsos: nunca chamam a Groq nem baixam modelos. Mantenha assim em testes novos.
 - A API roda com **um único worker** (modelos em memória, thread de sync compartilha o `VectorStore`).
 - `data/` é localizado por `Path(__file__).parents[2]`; o container roda a partir de `/app/src` sem instalar o pacote.

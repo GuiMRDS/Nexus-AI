@@ -1,0 +1,33 @@
+# Changelog
+
+Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados/`.
+
+## Fase 1 — Custo e avaliação (2026-12-15)
+
+### Custo (PR #1)
+
+- Tokens de entrada e saída de cada chamada ao LLM (inclusive a nova tentativa) e
+  diagnóstico por etapa (`Diagnostico`), gravados no monitoramento com `custo_usd`.
+- Preço por modelo (`PRECOS_GROQ_USD_MTOK`, `NEXUS_PRECO_ENTRADA_USD_MTOK`,
+  `NEXUS_PRECO_SAIDA_USD_MTOK`) e bloco `custo` em `/api/v1/metricas`.
+- Orçamento diário (`NEXUS_ORCAMENTO_DIARIO_USD`): atingido o teto, a API responde o
+  fallback sem chamar o LLM.
+
+### Avaliação
+
+- Conjunto de avaliação de 15 para 99 casos em 7 categorias, com `fontes_esperadas`,
+  `proibido` e `id`.
+- `scripts/avaliar.py`: métricas separadas de recuperação (recall@5, recall@20, MRR,
+  nDCG@5, curva do limiar), geração, alucinação (com LLM-juiz opcional e prompt
+  versionado) e operação (latência p50/p95 por etapa, tokens, custo). Relatórios em
+  `docs/resultados/` com data, commit, modelo e configuração.
+- Workflow manual `Avaliação` (`.github/workflows/avaliacao.yml`) com o secret
+  `GROQ_API_KEY`.
+- Linha de base da recuperação: recall@5 95,4%, recall@20 96,9%, MRR 0,853, nDCG@5 0,799.
+
+### Índice
+
+- `data/documents/.nexusignore`: o PDF do FAQ, o inventário e o plano de coleta saem do
+  índice (dívidas 3 e 5). nDCG@5 0,799 → 0,838; top 5 com documento duplicado
+  24,2% → 0%; recall inalterado.
+- `NEXUS_MIN_RELEVANCE` recalibrado com 99 casos e mantido em `-3.5` (joelho da curva).

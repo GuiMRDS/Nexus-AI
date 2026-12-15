@@ -24,6 +24,7 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
   - fontes de cada resposta;
   - feedback 👍/👎 com motivos;
   - tema claro/escuro e painel de qualidade.
+- **Avaliação mensurável:** 99 casos rotulados em 7 categorias, com métricas separadas de recuperação (recall@k, MRR, nDCG), geração, alucinação e operação (latência por etapa, tokens e custo), e relatórios versionados em [`docs/resultados/`](docs/resultados/).
 - **Manutenção contínua:** sincronização incremental do índice, curadoria de documentos, métricas de qualidade e avaliação comparativa de modelos.
 - **Deploy na Oracle Cloud:** Docker arm64, VM Always Free, Caddy (HTTPS), OCI Vault, Object Storage e CI/CD com GitHub Actions.
 
@@ -73,11 +74,12 @@ Nexus-AI/
 │   │   ├── comercial/          # 04_planos_precos.csv
 │   │   ├── privacidade-legal/  # 03_politica_privacidade.md, 05_termos_de_uso.docx
 │   │   ├── produto/            # 01_base_conhecimento.md
-│   │   ├── suporte/            # 02_faq_suporte.md e .pdf
-│   │   ├── 05_inventario_documental.csv   # usado pela curadoria
-│   │   ├── 06_plano_coleta_organizacao.md
+│   │   ├── suporte/            # 02_faq_suporte.md e .pdf (o PDF fica fora do índice)
+│   │   ├── .nexusignore                   # arquivos fora do índice
+│   │   ├── 05_inventario_documental.csv   # usado pela curadoria (fora do índice)
+│   │   ├── 06_plano_coleta_organizacao.md # fora do índice
 │   │   └── 07_contatos_areas.md           # usado no fallback
-│   ├── avaliacao/perguntas.jsonl          # conjunto de avaliação de modelos
+│   ├── avaliacao/perguntas.jsonl          # conjunto de avaliação (99 casos)
 │   ├── vector_store/           # índice ChromaDB + manifest.json (gerado, fora do Git)
 │   └── monitoring/nexus.db     # interações e feedback (gerado, fora do Git)
 ├── src/
@@ -85,12 +87,13 @@ Nexus-AI/
 │   ├── nexus_ai/               # API, config, schemas, monitoramento, OCI, chat web
 │   ├── processing/             # extração, limpeza, chunking, recuperação
 │   │   └── store/              # embeddings, ChromaDB, reranker, indexação, sync
-│   └── maintenance/            # curadoria e avaliação de modelos
+│   └── maintenance/            # curadoria, avaliação, LLM-juiz e relatórios
 ├── scripts/                    # CLIs de indexação, sync, curadoria, qualidade, avaliação
-├── tests/                      # 108 testes (pytest)
+├── tests/                      # 125 testes (pytest)
+├── docs/resultados/            # relatórios de avaliação (JSON, Markdown, curva do limiar)
 ├── deploy/                     # compose, Caddyfile, cloud-init e guia da OCI
 ├── Dockerfile
-└── .github/workflows/deploy.yml
+└── .github/workflows/          # deploy.yml (CI/CD) e avaliacao.yml (manual, com a Groq)
 ```
 
 ## ⚙️ Instalação
@@ -121,7 +124,9 @@ uv run python scripts/index_documents.py                    # data/documents, re
 uv run python scripts/index_documents.py ./outra_pasta --no-recursive --no-ocr
 ```
 
-A primeira subpasta vira a categoria do documento (`suporte`, `comercial`, `produto`, `privacidade-legal`); arquivos na raiz ficam como `geral`. Reindexar um arquivo substitui os trechos antigos dele. Com a base atual, a indexação gera 9 arquivos e 88 trechos.
+A primeira subpasta vira a categoria do documento (`suporte`, `comercial`, `produto`, `privacidade-legal`); arquivos na raiz ficam como `geral`. Reindexar um arquivo substitui os trechos antigos dele.
+
+Arquivos listados em `data/documents/.nexusignore` (um padrão glob por linha) ficam fora do índice. Hoje são a cópia em PDF do FAQ e os arquivos de controle da curadoria (inventário e plano de coleta); os contatos continuam indexados. Com a base atual, a indexação gera 6 arquivos e 64 trechos. A sincronização remove do índice o arquivo que entra na lista; num índice criado sem manifesto (só com `index_documents.py`), apague `data/vector_store/` e indexe de novo.
 
 ### 2. Subir a API e o chat
 
@@ -184,11 +189,42 @@ Erros de configuração (ex.: sem chave da Groq) devolvem `503`, e falhas do pro
 | Sincronizar dentro da API | `NEXUS_SYNC_INTERVALO_MIN=15` | O mesmo, numa thread da API, usando o índice que responde as perguntas |
 | Curadoria | `uv run python scripts/curadoria.py [--prazo-dias 90] [--json]` | Cruza `05_inventario_documental.csv` com os arquivos e lista as pendências por responsável. Sai com código 1 quando há pendências |
 | Qualidade | `uv run python scripts/relatorio_qualidade.py [--dias 30] [--json]` | Mesmas métricas de `/api/v1/metricas`, no terminal |
-| Avaliar modelos | `uv run python scripts/avaliar_modelos.py --modelos <atual> <candidato>` | Roda `data/avaliacao/perguntas.jsonl` (15 casos) com cada modelo e só aprova o candidato se ele não piorar cobertura, conteúdo e respostas fora do escopo, e não tiver erros. Salva o relatório em `data/avaliacao/resultados/` |
+| Avaliar o agente | `uv run --extra avaliacao python scripts/avaliar.py [--sem-llm] [--juiz] [--limiar -3.5]` | Mede recuperação, geração, alucinação e operação no conjunto de avaliação e grava JSON, Markdown e a curva do limiar em `docs/resultados/` (veja [Avaliação](#-avaliação)) |
+| Avaliar modelos | `uv run python scripts/avaliar_modelos.py --modelos <atual> <candidato>` | Roda `data/avaliacao/perguntas.jsonl` com cada modelo e só aprova o candidato se ele não piorar cobertura, conteúdo e respostas fora do escopo, e não tiver erros. Salva o relatório em `data/avaliacao/resultados/` |
 
 **Ciclo de melhoria:**
 - Perguntas recorrentes sem resposta ("Lacunas na base" no painel) indicam documentos que faltam.
 - Respostas mal avaliadas indicam ajustes no prompt, na recuperação ou no conteúdo.
+
+## 📏 Avaliação
+
+O conjunto `data/avaliacao/perguntas.jsonl` tem 99 casos escritos a partir dos documentos reais: factual (22), numérico (16), fora do escopo (15), limítrofe (14), adversarial (13, com injeção de prompt e pedidos para ignorar as fontes), multi-turno (11) e cálculo (8). Cada linha tem:
+
+| Campo | Uso |
+| --- | --- |
+| `id`, `categoria` | Identificação e agrupamento nas tabelas |
+| `pergunta`, `historico` | Entrada do agente (o histórico simula a conversa anterior) |
+| `deve_responder` | `false` para o que não está na base |
+| `esperado` | Textos que precisam aparecer na resposta (sem caixa; `79,90` = `79.90`) |
+| `proibido` | Textos que não podem aparecer (ex.: o valor pedido por uma injeção) |
+| `fontes_esperadas` | `{arquivo, secao}` que contêm a resposta; a seção é comparada por trecho, sem caixa nem acento |
+
+`scripts/avaliar.py` mede cada etapa separadamente:
+
+- **Recuperação** (sem LLM, roda em `--sem-llm`): recall@5 após o reranker e na ordem vetorial, recall@20, MRR, nDCG@5 e a curva de precisão/recall do limiar de relevância. recall@k = fração dos casos com ao menos uma fonte esperada nos k primeiros trechos.
+- **Geração:** cobertura, conteúdo, recusa correta fora do escopo e falsos positivos.
+- **Alucinação:** rejeição da validação na 1ª tentativa, fallback por validação, respostas com conteúdo proibido e, com `--juiz`, fidelidade julgada por um LLM (prompt versionado em `src/maintenance/prompts/`, veredito salvo por caso).
+- **Operação:** latência p50/p95 por etapa (embedding, busca, rerank, LLM, validação), tokens e custo por consulta.
+
+Os relatórios ficam em [`docs/resultados/`](docs/resultados/), com data, commit, modelo, configuração e hash do conjunto. Resultados atuais da recuperação ([relatório](docs/resultados/2026-12-15_baeddf8_recuperacao.md)):
+
+| recall@5 | recall@5 vetorial | recall@20 | MRR | nDCG@5 |
+| ---: | ---: | ---: | ---: | ---: |
+| 95,4% | 87,7% | 96,9% | 0,855 | 0,838 |
+
+Tirar do índice o PDF duplicado do FAQ e os arquivos de controle subiu o nDCG@5 de 0,799 para 0,838 e zerou os top 5 com o mesmo documento em dois formatos (eram 24,2%), sem perder recall. A curva do limiar confirmou `-3.5`; a justificativa está em [`docs/resultados/README.md`](docs/resultados/README.md).
+
+A avaliação da geração usa a Groq e roda pelo workflow manual **Avaliação** (`.github/workflows/avaliacao.yml`, com o secret `GROQ_API_KEY`), que publica o relatório como artefato. Os testes do CI normal continuam sem rede.
 
 ## 🔐 Variáveis de ambiente
 
@@ -223,7 +259,7 @@ Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos e
 uv run pytest
 ```
 
-São 108 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
+São 125 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
 O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
 
@@ -242,9 +278,10 @@ npm run format   # aplica a formatação
 
 ## 📌 Limitações conhecidas
 
-- O limiar de relevância foi calibrado com poucas perguntas. Perguntas no limite chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).
+- Nenhum limiar de relevância separa as perguntas limítrofes e adversariais das respondíveis (os scores se sobrepõem de -5,8 a 7,6); elas chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).
+- A busca com a pergunta anterior só acontece quando a primeira não passa no limiar: numa troca de assunto ela pode trazer trechos do assunto antigo, e numa continuação ambígua a primeira busca pode passar com trechos errados.
+- Os contatos viram um único trecho com a tabela inteira, e perguntas como "e-mail do comercial" não o trazem para o top 5.
 - A validação numérica pode rejeitar respostas corretas que façam cálculos (ex.: a diferença entre dois preços).
-- O FAQ está indexado em PDF e em Markdown, o que duplica as fontes.
 - O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina normalmente e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM não têm os tokens registrados.
 - O índice e o monitoramento são locais (um único processo e um único worker). Para escalar horizontalmente, seria preciso um banco vetorial e um banco de monitoramento compartilhados.
 
