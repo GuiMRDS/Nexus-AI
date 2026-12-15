@@ -89,11 +89,11 @@ Nexus-AI/
 │   │   └── store/              # embeddings, ChromaDB, reranker, indexação, sync
 │   └── maintenance/            # curadoria, avaliação, LLM-juiz e relatórios
 ├── scripts/                    # CLIs de indexação, sync, curadoria, qualidade, avaliação
-├── tests/                      # 125 testes (pytest)
+├── tests/                      # 124 testes (pytest)
 ├── docs/resultados/            # relatórios de avaliação (JSON, Markdown, curva do limiar)
 ├── deploy/                     # compose, Caddyfile, cloud-init e guia da OCI
 ├── Dockerfile
-└── .github/workflows/          # deploy.yml (CI/CD) e avaliacao.yml (manual, com a Groq)
+└── .github/workflows/deploy.yml
 ```
 
 ## ⚙️ Instalação
@@ -224,7 +224,7 @@ Os relatórios ficam em [`docs/resultados/`](docs/resultados/), com data, commit
 
 Tirar do índice o PDF duplicado do FAQ e os arquivos de controle subiu o nDCG@5 de 0,799 para 0,838 e zerou os top 5 com o mesmo documento em dois formatos (eram 24,2%), sem perder recall. A curva do limiar confirmou `-3.5`; a justificativa está em [`docs/resultados/README.md`](docs/resultados/README.md).
 
-A avaliação da geração usa a Groq e roda pelo workflow manual **Avaliação** (`.github/workflows/avaliacao.yml`, com o secret `GROQ_API_KEY`), que publica o relatório como artefato. Os testes do CI normal continuam sem rede.
+A avaliação da geração chama a Groq e roda só localmente, com a `GROQ_API_KEY` do `.env` (`uv run --extra avaliacao python scripts/avaliar.py`). O CI não recebe a chave e os testes continuam sem rede.
 
 ## 🔐 Variáveis de ambiente
 
@@ -259,7 +259,7 @@ Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos e
 uv run pytest
 ```
 
-São 125 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
+São 124 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
 O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
 

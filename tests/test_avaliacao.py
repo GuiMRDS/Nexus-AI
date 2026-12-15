@@ -358,21 +358,3 @@ def test_salvar_grava_json_e_markdown(tmp_path):
     assert "## Geração e alucinação" in md
     assert "nenhuma fonte esperada no top 5" in md
     assert "faltou ['x']" in md
-
-
-def test_workflow_de_avaliacao_e_manual_e_isolado_dos_testes():
-    import yaml
-
-    raiz = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-    avaliacao = yaml.safe_load((raiz / "avaliacao.yml").read_text(encoding="utf-8"))
-    deploy = (raiz / "deploy.yml").read_text(encoding="utf-8")
-
-    # PyYAML lê a chave "on" como True.
-    assert set(avaliacao[True]) == {"workflow_dispatch"}
-    passos = avaliacao["jobs"]["avaliar"]["steps"]
-    comandos = " ".join(p.get("run", "") for p in passos)
-    assert "scripts/avaliar.py" in comandos
-    assert "secrets.GROQ_API_KEY" in str(avaliacao["jobs"]["avaliar"]["env"])
-    assert any("upload-artifact" in p.get("uses", "") for p in passos)
-    # Os testes do CI normal nunca recebem a chave da Groq.
-    assert "GROQ_API_KEY" not in deploy

@@ -72,7 +72,7 @@ src/
     └── relatorio_avaliacao.py  # JSON, Markdown e PNG em docs/resultados/
 scripts/                        # CLIs finas sobre os módulos acima
 docs/resultados/                # relatórios de avaliação versionados + README com as decisões
-tests/                          # 125 testes
+tests/                          # 124 testes
 deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env.example, README
 ```
 
@@ -195,7 +195,7 @@ Interface (`web/`):
   - `candidato_aprovado` exige cobertura e conteúdo maiores ou iguais aos da referência, falsos positivos menores ou iguais e zero erros.
 - `maintenance/relatorio_avaliacao.py`: grava `docs/resultados/AAAA-MM-DD_<commit>[_recuperacao].{json,md}` e `_limiar.png` (matplotlib, extra `avaliacao`). O commit leva `-sujo` se houver alterações não commitadas.
 - Scripts: `index_documents.py`, `sync_documents.py` (`--intervalo`), `curadoria.py` (sai com 1 se houver pendências), `relatorio_qualidade.py`, `avaliar.py` (`--sem-llm`, `--juiz`, `--modelo`, `--limiar`, `--rotulo`), `avaliar_modelos.py` (comparação de modelos; salva em `data/avaliacao/resultados/`, fora do Git).
-- Workflow manual `.github/workflows/avaliacao.yml`: indexa num diretório temporário, roda `avaliar.py` com o secret `GROQ_API_KEY` e publica `docs/resultados/` como artefato e no resumo do job.
+- A avaliação com o LLM roda só localmente (chave no `.env`); por decisão do mantenedor, a chave da Groq não vai para o GitHub Actions.
 
 ## 8. Configuração (variáveis de ambiente)
 
@@ -257,13 +257,13 @@ Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/
 uv run pytest
 ```
 
-São 125 testes em 16 arquivos:
+São 124 testes em 16 arquivos:
 
 | Arquivo | Testes |
 | --- | ---: |
 | api | 22 |
 | config | 17 |
-| avaliacao | 15 |
+| avaliacao | 14 |
 | retrieval | 9 |
 | agent | 8 |
 | validation | 8 |
@@ -286,7 +286,7 @@ Histórico de execuções:
   - Antes da correção, isso quebrava `tests/test_agent.py` e `test_maintenance.py::test_usando_modelo_restaura_variavel`, porque `agents/agent.py` importava LangChain/LangGraph no topo do módulo.
   - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
   - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
-- **2026-12-15:** 125/125 passaram. A avaliação da recuperação (`avaliar.py --sem-llm`) rodou nesta máquina com os modelos reais; a da geração ficou para o workflow manual.
+- **2026-12-15:** 124/124 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.
@@ -308,7 +308,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Artefatos de deploy na OCI e CI/CD.
 
 ### Ainda não executado
-- Avaliação da geração contra a Groq (`avaliar.py` sem `--sem-llm`, ou o workflow **Avaliação**): falta a linha de base de cobertura, alucinação, tokens e custo.
+- Avaliação da geração contra a Groq (`avaliar.py` sem `--sem-llm`, local): falta a linha de base de cobertura, alucinação, tokens e custo.
 - Build da imagem e deploy na OCI.
 
 ### Problemas e dívidas conhecidos
@@ -328,7 +328,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 
 ### Próximas etapas sugeridas
 1. Resolver o bloqueio do `ormsgpack` no ambiente local (a API real depende dele) ou passar a usar WSL/Docker.
-2. Rodar o workflow **Avaliação** (secret `GROQ_API_KEY`) e commitar o relatório como linha de base da geração; depois, comparar `--limiar -6`.
+2. Rodar `avaliar.py` localmente e commitar o relatório como linha de base da geração; depois, comparar `--limiar -6`.
 3. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
 4. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
 5. Tratar respostas com cálculo na validação numérica, sem afrouxar o controle de alucinação.

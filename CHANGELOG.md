@@ -21,8 +21,7 @@ Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados
   nDCG@5, curva do limiar), geração, alucinação (com LLM-juiz opcional e prompt
   versionado) e operação (latência p50/p95 por etapa, tokens, custo). Relatórios em
   `docs/resultados/` com data, commit, modelo e configuração.
-- Workflow manual `Avaliação` (`.github/workflows/avaliacao.yml`) com o secret
-  `GROQ_API_KEY`.
+- A avaliação com o LLM roda só localmente; a chave da Groq não vai para o CI.
 - Linha de base da recuperação: recall@5 95,4%, recall@20 96,9%, MRR 0,853, nDCG@5 0,799.
 
 ### Índice

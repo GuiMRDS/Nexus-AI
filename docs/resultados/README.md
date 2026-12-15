@@ -9,8 +9,8 @@ Todo número citado no `README.md` do projeto sai de um arquivo desta pasta.
 | [2026-12-15_eccd1ef_recuperacao](2026-12-15_eccd1ef_recuperacao.md) | `eccd1ef` | recuperação | Linha de base v0.2: 99 casos, índice com 9 arquivos (88 trechos) |
 | [2026-12-15_baeddf8_recuperacao](2026-12-15_baeddf8_recuperacao.md) | `baeddf8` | recuperação | `.nexusignore`: sem o PDF do FAQ, o inventário e o plano de coleta (6 arquivos, 64 trechos) |
 
-A linha de base da geração (cobertura, conteúdo, alucinação, tokens e custo) depende da
-Groq e roda pelo workflow manual **Avaliação** (`.github/workflows/avaliacao.yml`).
+A avaliação da geração (cobertura, conteúdo, alucinação, tokens e custo) chama a Groq e
+roda só localmente, com a chave do `.env`.
 
 ## Dívidas 3 e 5: FAQ duplicado e arquivos de controle no índice
 
