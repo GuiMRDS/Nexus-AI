@@ -67,3 +67,14 @@ def test_citacao_inexistente_e_rejeitada():
 
 def test_resposta_nao_encontrada_dispensa_validacao():
     assert validar_resposta(gerada("Não encontrei.", [], encontrou=False), []) == []
+
+
+def test_schema_da_resposta_atende_ao_modo_strict():
+    """Modo strict da Groq: todo campo obrigatório e additionalProperties false."""
+    schema = RespostaGerada.model_json_schema()
+
+    assert set(schema["required"]) == set(schema["properties"])
+    assert schema["additionalProperties"] is False
+    assert all("default" not in campo for campo in schema["properties"].values())
+    # No Python, documentos_citados continua opcional.
+    assert RespostaGerada(resposta="x", encontrou_resposta=False).documentos_citados == []

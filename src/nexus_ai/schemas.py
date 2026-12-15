@@ -21,7 +21,9 @@ class Fonte(BaseModel):
     )
 
 
-MotivoFallback = Literal["sem_trechos", "modelo_sem_resposta", "validacao", "orcamento"]
+MotivoFallback = Literal[
+    "sem_trechos", "modelo_sem_resposta", "validacao", "saida_invalida", "orcamento"
+]
 
 
 class Diagnostico(BaseModel):

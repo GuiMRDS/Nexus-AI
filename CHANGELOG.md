@@ -25,6 +25,13 @@ Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados
   no limite de requisições, o script para e `--retomar` roda só os casos que faltaram.
 - Linha de base da recuperação: recall@5 95,4%, recall@20 96,9%, MRR 0,853, nDCG@5 0,799.
 
+### Agente
+
+- Saída estruturada em modo strict (`ProviderStrategy(RespostaGerada, strict=True)`): o
+  `gpt-oss-120b` devolvia o próprio JSON Schema em 3 de 64 casos da primeira rodada, o
+  que virava 502. Uma saída fora do formato agora conta como falha da 1ª tentativa e,
+  se repetir, vira fallback (`saida_invalida`).
+
 ### Índice
 
 - `data/documents/.nexusignore`: o PDF do FAQ, o inventário e o plano de coleta saem do

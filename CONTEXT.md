@@ -23,7 +23,7 @@ Nomenclatura:
 | Python | `.python-version` = 3.13; `requires-python >= 3.11` |
 | Dependências | `pyproject.toml` + `uv.lock` (uv). `requirements.txt` é **legado e desatualizado**: lista pacotes que não são usados (langchain-chroma, pandas, mistune etc.) e não deve ser a referência |
 | API | FastAPI + Uvicorn; chat web em HTML/CSS/JS puros (`src/nexus_ai/web/`) |
-| LLM | Groq via `langchain-groq`; agente criado com `langchain.agents.create_agent` (LangGraph por baixo, `InMemorySaver`), sem tools, com `response_format=RespostaGerada`. Modelo padrão `openai/gpt-oss-120b`, `temperature=0` |
+| LLM | Groq via `langchain-groq`; agente criado com `langchain.agents.create_agent` (LangGraph por baixo, `InMemorySaver`), sem tools, com `response_format=ProviderStrategy(RespostaGerada, strict=True)` (saída estruturada nativa da Groq com decodificação restrita ao schema). Modelo padrão `openai/gpt-oss-120b`, `temperature=0` |
 | Embeddings | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, normalizados |
 | Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (devolve logits, que podem ser negativos) |
 | Banco vetorial | ChromaDB `PersistentClient`, coleção `nexus_documents`, espaço `cosine` |
@@ -72,7 +72,7 @@ src/
     └── relatorio_avaliacao.py  # JSON, Markdown e PNG em docs/resultados/
 scripts/                        # CLIs finas sobre os módulos acima
 docs/resultados/                # relatórios de avaliação versionados + README com as decisões
-tests/                          # 125 testes
+tests/                          # 129 testes
 deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env.example, README
 ```
 
@@ -134,12 +134,13 @@ Função: `executar_agente(pergunta, historico)` em `src/agents/agent.py`.
 3. **Geração** (`_gerar`):
    - O prompt de sistema (em `get_agent`, com cache por processo) restringe o modelo aos trechos, proíbe conhecimento externo e pede que valores sejam preservados.
    - A mensagem do usuário traz a conversa anterior (marcada como "não é fonte"), a pergunta e os trechos numerados `[Documento N]`, montados por `montar_contexto_vetorial` com arquivo, seção, localização, área e data.
-   - A saída é `RespostaGerada { resposta, encontrou_resposta, documentos_citados }`.
+   - A saída é `RespostaGerada { resposta, encontrou_resposta, documentos_citados }`, pedida em modo strict: o schema tem todos os campos em `required`, sem `default` e com `additionalProperties: false` (`_schema_estrito` em `validation.py`).
+   - Saída fora do formato (`StructuredOutputError` do LangChain, detectado pelo nome da classe, ou JSON que não valida) vira `SaidaInvalida` e conta como problema da 1ª tentativa, com a mensagem `PROBLEMA_FORMATO`. Outros erros do LLM continuam subindo (502 na API).
 4. **Validação** (`validar_resposta`, determinística):
    - Uma resposta afirmativa precisa citar números `N` válidos.
    - Todo número da resposta precisa aparecer nos trechos citados ou na pergunta atual. A comparação ignora `.` e `,` e zeros à esquerda, e referências "Documento N" não contam.
-   - Se houver problemas, o LLM gera de novo **uma vez**, recebendo a lista de problemas.
-5. **Fallback:** acontece se a validação falhar de novo ou se `encontrou_resposta=false`. A resposta é "Não encontrei essa informação nos documentos disponíveis.", seguida de um aviso de possível fora de escopo e da lista de contatos de `data/documents/07_contatos_areas.md` (`carregar_contatos`).
+   - Se houver problemas (de validação ou de formato), o LLM gera de novo **uma vez**, recebendo a lista de problemas.
+5. **Fallback:** acontece se a nova geração falhar de novo (motivo `validacao`, ou `saida_invalida` se o formato veio errado) ou se `encontrou_resposta=false`. A resposta é "Não encontrei essa informação nos documentos disponíveis.", seguida de um aviso de possível fora de escopo e da lista de contatos de `data/documents/07_contatos_areas.md` (`carregar_contatos`).
 6. **Fontes:** montadas pelo código a partir dos metadados dos trechos citados, sem duplicatas: `arquivo`, `secao`, `localizacao` ("página 2", "linhas 2-5"…), `area` e `atualizado_em` (AAAA-MM-DD de `file_modified_at`).
 7. **API:** registra a interação, adiciona `resposta_formatada` (`formatting.py`: `chat` = Markdown com "**Fontes**"; `email` = saudação e assinatura; `texto` = sem Markdown) e o `interacao_id`.
 
@@ -258,7 +259,7 @@ Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/
 uv run pytest
 ```
 
-São 125 testes em 16 arquivos:
+São 129 testes em 16 arquivos:
 
 | Arquivo | Testes |
 | --- | ---: |
@@ -266,8 +267,8 @@ São 125 testes em 16 arquivos:
 | config | 17 |
 | avaliacao | 15 |
 | retrieval | 9 |
-| agent | 8 |
-| validation | 8 |
+| agent | 11 |
+| validation | 9 |
 | oci_cloud | 8 |
 | contacts_formatting | 7 |
 | sync | 7 |
@@ -287,7 +288,7 @@ Histórico de execuções:
   - Antes da correção, isso quebrava `tests/test_agent.py` e `test_maintenance.py::test_usando_modelo_restaura_variavel`, porque `agents/agent.py` importava LangChain/LangGraph no topo do módulo.
   - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
   - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
-- **2026-12-15:** 125/125 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
+- **2026-12-15:** 129/129 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.
@@ -326,7 +327,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 11. `source_path` absoluto no índice e no manifesto: mover a pasta do projeto duplica os trechos na sincronização.
 12. A busca com histórico só roda quando a primeira falha: na troca de assunto (`mt-10`) ela traz o assunto antigo para o LLM; numa continuação ambígua (`mt-07`) a primeira passa com trechos errados.
 13. `07_contatos_areas.md` vira um trecho com a tabela inteira; "e-mail do comercial" e "contato de Produto" não o trazem para o top 5 (`fat-08`, `fat-10`).
-14. O `gpt-oss-120b` às vezes devolve o próprio JSON Schema em vez de `RespostaGerada` (`StructuredOutputValidationError` em 3 de 64 casos executados em 2026-12-15: `fat-03`, `mt-01`, `mt-04`). `_gerar` propaga a exceção e a API responde 502; tratar como falha de geração (nova tentativa ou fallback) exige medir antes e depois.
+14. ~~Saída estruturada inválida vira 502.~~ O `gpt-oss-120b` devolveu o próprio JSON Schema em 3 de 64 casos (2026-12-15: `fat-03`, `mt-01`, `mt-04`) porque o LangChain usava a saída nativa sem `strict`. Corrigido com `strict=True` e, como segunda camada, tratando a saída inválida como falha de geração (nova tentativa, depois fallback `saida_invalida`). Falta confirmar na próxima avaliação completa que os 3 casos deixam de falhar.
 
 ### Próximas etapas sugeridas
 1. Resolver o bloqueio do `ormsgpack` no ambiente local (a API real depende dele) ou passar a usar WSL/Docker.

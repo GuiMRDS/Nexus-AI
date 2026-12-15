@@ -13,7 +13,7 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
 - **Reranqueamento:** os 20 candidatos da busca vetorial são reordenados por um cross-encoder (`mmarco-mMiniLMv2-L12-H384-v1`), e os 5 melhores viram contexto.
 - **Controle de alucinação:**
   - limiar mínimo de relevância;
-  - saída estruturada do LLM;
+  - saída estruturada do LLM em modo strict (formato inválido conta como falha e é gerado de novo);
   - validação determinística das citações e dos números (preços, prazos, limites);
   - uma nova tentativa quando a validação falha, e depois fallback.
 - **Fontes rastreáveis:** arquivo, seção, página/linhas, área e data de atualização vêm dos metadados reais, nunca do texto do modelo.
@@ -89,7 +89,7 @@ Nexus-AI/
 │   │   └── store/              # embeddings, ChromaDB, reranker, indexação, sync
 │   └── maintenance/            # curadoria, avaliação, LLM-juiz e relatórios
 ├── scripts/                    # CLIs de indexação, sync, curadoria, qualidade, avaliação
-├── tests/                      # 125 testes (pytest)
+├── tests/                      # 129 testes (pytest)
 ├── docs/resultados/            # relatórios de avaliação (JSON, Markdown, curva do limiar)
 ├── deploy/                     # compose, Caddyfile, cloud-init e guia da OCI
 ├── Dockerfile
@@ -261,7 +261,7 @@ Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos e
 uv run pytest
 ```
 
-São 125 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
+São 129 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
 O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
 
@@ -283,7 +283,6 @@ npm run format   # aplica a formatação
 - Nenhum limiar de relevância separa as perguntas limítrofes e adversariais das respondíveis (os scores se sobrepõem de -5,8 a 7,6); elas chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).
 - A busca com a pergunta anterior só acontece quando a primeira não passa no limiar: numa troca de assunto ela pode trazer trechos do assunto antigo, e numa continuação ambígua a primeira busca pode passar com trechos errados.
 - Os contatos viram um único trecho com a tabela inteira, e perguntas como "e-mail do comercial" não o trazem para o top 5.
-- O `gpt-oss-120b` às vezes devolve o JSON Schema em vez da resposta estruturada (`StructuredOutputValidationError`); hoje isso vira erro 502 na API, sem nova tentativa.
 - A validação numérica pode rejeitar respostas corretas que façam cálculos (ex.: a diferença entre dois preços).
 - O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina normalmente e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM não têm os tokens registrados.
 - O índice e o monitoramento são locais (um único processo e um único worker). Para escalar horizontalmente, seria preciso um banco vetorial e um banco de monitoramento compartilhados.
