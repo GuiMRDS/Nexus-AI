@@ -226,7 +226,7 @@ Tirar do índice o PDF duplicado do FAQ e os arquivos de controle subiu o nDCG@5
 
 A avaliação da geração chama a Groq e roda só localmente, com a `GROQ_API_KEY` do `.env` (`uv run --extra avaliacao python scripts/avaliar.py`). O CI não recebe a chave e os testes continuam sem rede.
 
-No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por dia, e uma rodada completa (até 2 chamadas por caso, mais o juiz) pode passar disso. Ao receber um 429, o script para de chamar o LLM e marca os casos restantes como não executados; `--retomar <relatório>.json` reaproveita os casos sem erro (mesmo modelo e mesmo conjunto) e roda só os demais. Relatórios com erro não vão para `docs/resultados/`.
+No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por dia, e uma rodada completa (até 2 chamadas por caso, mais o juiz) pode passar disso. Ao receber um 429, o script para de chamar o LLM e marca os casos restantes como não executados; `--retomar <relatório>.json` reaproveita os casos sem erro (mesmo commit, modelo e conjunto) e roda só os demais. Relatórios com erro não vão para `docs/resultados/`.
 
 ## 🔐 Variáveis de ambiente
 

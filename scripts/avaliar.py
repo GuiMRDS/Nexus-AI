@@ -26,7 +26,13 @@ from maintenance.avaliacao import (
     buscar_no_indice,
     carregar_casos,
 )
-from maintenance.relatorio_avaliacao import DEFAULT_SAIDA, hash_arquivo, metadados, salvar
+from maintenance.relatorio_avaliacao import (
+    DEFAULT_SAIDA,
+    commit_atual,
+    hash_arquivo,
+    metadados,
+    salvar,
+)
 from nexus_ai.config import get_groq_model, get_min_relevance
 
 
@@ -49,6 +55,11 @@ def _casos_anteriores(caminho: str, modelo: str, dataset: str) -> dict:
     meta = anterior["metadados"]
     if meta["modelo"] != modelo or meta["dataset"]["sha256"] != hash_arquivo(dataset):
         raise SystemExit("--retomar exige o mesmo modelo e o mesmo conjunto de avaliação.")
+    # Outro commit pode ter outro agente: misturar os casos invalidaria o relatório.
+    if meta["commit"] != commit_atual():
+        raise SystemExit(
+            f"--retomar exige o mesmo commit (relatório: {meta['commit']}, atual: {commit_atual()})."
+        )
     return {caso["id"]: caso for caso in anterior["geracao"]["casos"]}
 
 
