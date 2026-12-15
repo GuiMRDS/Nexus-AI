@@ -197,6 +197,8 @@ O `.env` é carregado em `nexus_ai/config.py` com `load_dotenv()`.
 | --- | --- | --- |
 | `GROQ_API_KEY` | — | `config.get_groq_api_key` (tem prioridade sobre o Vault) |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | `config.get_groq_model` |
+| `NEXUS_PRECO_ENTRADA_USD_MTOK` / `NEXUS_PRECO_SAIDA_USD_MTOK` | tabela `PRECOS_GROQ_USD_MTOK` | `config.get_precos_usd_mtok` → `calcular_custo_usd` (cada uma substitui só o seu lado da tabela; as duas juntas valem para qualquer modelo) |
+| `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado; zero também desativa) | `config.get_orcamento_diario_usd`. **Sem chamador ainda** |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | `config.get_min_relevance` |
 | `NEXUS_SYNC_INTERVALO_MIN` | `0` | `config.get_sync_interval_minutes` |
 | `NEXUS_DOCUMENTS_DIR` | `data/documents` | `api.py` |
@@ -305,6 +307,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 7. `src/agents/document_search.py` e `src/processing/storage.py` não fazem parte do fluxo principal.
 8. A versão da API (`0.2.0`) e a do pacote (`0.1.0`) divergem.
 9. As mensagens de commit são genéricas (`#`), então o histórico do Git não documenta a evolução.
+10. Custo e orçamento incompletos (commit `cf6cc6e`): o agente preenche `Diagnostico` (tokens, chamadas ao LLM, tempos por etapa, motivo do fallback) e o `MonitoringStore` já tem as colunas, `custo_do_dia` e as métricas de custo, mas `api._registrar` não repassa esses campos, ninguém chama `calcular_custo_usd` e `get_orcamento_diario_usd` não é consultado antes de chamar o LLM. O motivo de fallback `"orcamento"` existe em `schemas.MotivoFallback`, mas ainda não é produzido.
 
 ### Próximas etapas sugeridas
 1. Resolver o bloqueio do `ormsgpack` no ambiente local (a API real depende dele) ou passar a usar WSL/Docker.
