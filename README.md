@@ -87,7 +87,7 @@ Nexus-AI/
 │   │   └── store/              # embeddings, ChromaDB, reranker, indexação, sync
 │   └── maintenance/            # curadoria e avaliação de modelos
 ├── scripts/                    # CLIs de indexação, sync, curadoria, qualidade, avaliação
-├── tests/                      # 93 testes (pytest)
+├── tests/                      # 108 testes (pytest)
 ├── deploy/                     # compose, Caddyfile, cloud-init e guia da OCI
 ├── Dockerfile
 └── .github/workflows/deploy.yml
@@ -198,7 +198,7 @@ Erros de configuração (ex.: sem chave da Groq) devolvem `503`, e falhas do pro
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
 | `NEXUS_PRECO_ENTRADA_USD_MTOK` / `NEXUS_PRECO_SAIDA_USD_MTOK` | tabela em `config.py` | Preço em USD por milhão de tokens de entrada/saída do modelo configurado. Substituem a tabela interna (hoje só `openai/gpt-oss-120b`); sem elas e fora da tabela, o custo fica desconhecido |
-| `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado) | Teto de gasto diário (UTC) com o LLM. **Ainda não é aplicado pela API** (veja as limitações) |
+| `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado) | Teto de gasto diário (UTC) com o LLM. Atingido o teto, as perguntas seguintes recebem o fallback com os contatos, sem chamar o agente, até a virada do dia. Só entra na soma o custo das consultas com preço conhecido |
 | `NEXUS_EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo de embeddings (o mesmo na indexação e na consulta) |
 | `NEXUS_RERANKER_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | Cross-encoder |
 | `NEXUS_VECTOR_STORE_DIR` | `data/vector_store` | Pasta do ChromaDB e do manifesto |
@@ -223,7 +223,7 @@ Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos e
 uv run pytest
 ```
 
-São 93 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
+São 108 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
 O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
 
@@ -245,7 +245,7 @@ npm run format   # aplica a formatação
 - O limiar de relevância foi calibrado com poucas perguntas. Perguntas no limite chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).
 - A validação numérica pode rejeitar respostas corretas que façam cálculos (ex.: a diferença entre dois preços).
 - O FAQ está indexado em PDF e em Markdown, o que duplica as fontes.
-- O registro de custo está pela metade: o agente mede tokens e tempos por etapa, mas a API ainda não calcula nem grava o custo de cada consulta, e o teto `NEXUS_ORCAMENTO_DIARIO_USD` ainda não bloqueia chamadas.
+- O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina normalmente e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM não têm os tokens registrados.
 - O índice e o monitoramento são locais (um único processo e um único worker). Para escalar horizontalmente, seria preciso um banco vetorial e um banco de monitoramento compartilhados.
 
 ## 📄 Licença
