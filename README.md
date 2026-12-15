@@ -23,7 +23,7 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
   - indicação clara de que o interlocutor é um agente de IA;
   - fontes de cada resposta;
   - feedback 👍/👎 com motivos;
-  - tema claro/escuro e painel de qualidade.
+  - tema claro/escuro e painel de qualidade, com custo do LLM, tokens e economia dos fallbacks.
 - **Avaliação mensurável:** 99 casos rotulados em 7 categorias, com métricas separadas de recuperação (recall@k, MRR, nDCG), geração, alucinação e operação (latência por etapa, tokens e custo), e relatórios versionados em [`docs/resultados/`](docs/resultados/).
 - **Manutenção contínua:** sincronização incremental do índice, curadoria de documentos, métricas de qualidade e avaliação comparativa de modelos.
 - **Deploy na Oracle Cloud:** Docker arm64, VM Always Free, Caddy (HTTPS), OCI Vault, Object Storage e CI/CD com GitHub Actions.
@@ -89,7 +89,7 @@ Nexus-AI/
 │   │   └── store/              # embeddings, ChromaDB, reranker, indexação, sync
 │   └── maintenance/            # curadoria, avaliação, LLM-juiz e relatórios
 ├── scripts/                    # CLIs de indexação, sync, curadoria, qualidade, avaliação
-├── tests/                      # 129 testes (pytest)
+├── tests/                      # 130 testes (pytest)
 ├── docs/resultados/            # relatórios de avaliação (JSON, Markdown, curva do limiar)
 ├── deploy/                     # compose, Caddyfile, cloud-init e guia da OCI
 ├── Dockerfile
@@ -174,7 +174,7 @@ curl -X POST http://localhost:8000/api/v1/perguntar \
 | `GET` | `/health` | Health check (não chama o LLM) |
 | `POST` | `/api/v1/perguntar` | `pergunta`, `canal` (`chat`/`email`/`texto`), `historico` (só os 3 últimos turnos são usados). Devolve a resposta, as fontes e o `interacao_id` |
 | `POST` | `/api/v1/feedback` | `interacao_id`, `avaliacao` (`positivo`/`negativo`), `motivo` opcional. Responde 204, ou 404 se a interação não existir |
-| `GET` | `/api/v1/metricas?dias=30` | Taxa de perguntas sem resposta, feedback, latência média/p95, lacunas da base e respostas mal avaliadas |
+| `GET` | `/api/v1/metricas?dias=30` | Taxa de perguntas sem resposta, feedback, latência média/p95, custo e tokens do LLM (bloco `custo`), lacunas da base e respostas mal avaliadas |
 | `GET` | `/api/v1/curadoria` | Documentos com revisão vencida, em rascunho, alterados após a revisão ou sem inventário |
 
 Erros de configuração (ex.: sem chave da Groq) devolvem `503`, e falhas do provedor de IA devolvem `502`, sem detalhes internos. Os dois casos ficam registrados no monitoramento.
@@ -261,7 +261,7 @@ Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos e
 uv run pytest
 ```
 
-São 129 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
+São 130 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
 O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
 

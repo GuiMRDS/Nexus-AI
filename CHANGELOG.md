@@ -13,6 +13,9 @@ Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados
 - Orçamento diário (`NEXUS_ORCAMENTO_DIARIO_USD`): atingido o teto, a API responde o
   fallback sem chamar o LLM.
 
+- Painel de qualidade com a seção "Custo do LLM": custo total, custo médio por consulta e
+  por resposta dada, tokens médios de entrada e saída e economia estimada dos fallbacks.
+
 ### Avaliação
 
 - Conjunto de avaliação de 15 para 99 casos em 7 categorias, com `fontes_esperadas`,
@@ -37,4 +40,5 @@ Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados
 - `data/documents/.nexusignore`: o PDF do FAQ, o inventário e o plano de coleta saem do
   índice (dívidas 3 e 5). nDCG@5 0,799 → 0,838; top 5 com documento duplicado
   24,2% → 0%; recall inalterado.
+- A curadoria não aponta como "sem inventário" os arquivos do `.nexusignore`.
 - `NEXUS_MIN_RELEVANCE` recalibrado com 99 casos e mantido em `-3.5` (joelho da curva).

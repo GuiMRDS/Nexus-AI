@@ -72,7 +72,7 @@ src/
     └── relatorio_avaliacao.py  # JSON, Markdown e PNG em docs/resultados/
 scripts/                        # CLIs finas sobre os módulos acima
 docs/resultados/                # relatórios de avaliação versionados + README com as decisões
-tests/                          # 129 testes
+tests/                          # 130 testes
 deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env.example, README
 ```
 
@@ -176,7 +176,7 @@ Thread de sincronização: com `NEXUS_SYNC_INTERVALO_MIN > 0`, o `lifespan` inic
 Interface (`web/`):
 - Usa `sessionStorage` para guardar a conversa e envia as 3 últimas trocas respondidas como `historico`.
 - Mostra o selo "Agente de IA · não é uma pessoa" e as fontes de cada resposta.
-- Tem 👍/👎 com motivos rápidos e comentário, painel de qualidade (métricas + curadoria), tema claro/escuro e layout para celular.
+- Tem 👍/👎 com motivos rápidos e comentário, painel de qualidade (indicadores, custo do LLM a partir do bloco `custo` das métricas, volume, lacunas, curadoria), tema claro/escuro e layout para celular.
 - O CSS cita referências visuais (AETHEREAL, VITALIS, Monotone, KINETIC/ONYX) de uma pasta `design-system/` que **não está versionada no repositório**.
 - Validação manual de 2026-10-28: screenshots nos temas claro e escuro, em 1440px e 390px.
 
@@ -187,7 +187,7 @@ Interface (`web/`):
   - status diferente de "Aprovado…";
   - arquivo alterado depois da revisão;
   - arquivo ausente;
-  - arquivo sem inventário.
+  - arquivo sem inventário (os do `.nexusignore` não contam, porque não estão no índice; ainda contam para conferir se um registro tem arquivo).
 - `maintenance/avaliacao.py`:
   - `data/avaliacao/perguntas.jsonl`: 99 casos com `id`, `categoria` (7: factual, numerico, calculo, multi_turno, fora_do_escopo, limitrofe, adversarial), `pergunta`, `deve_responder`, `esperado`, `proibido`, `fontes_esperadas` (`{arquivo, secao}`) e `historico`; linhas com `//` são ignoradas;
   - **recuperação** (`avaliar_recuperacao`, sem LLM): reproduz `_recuperar` do agente com um `Buscador` (`buscar_no_indice` no real, fake nos testes) e mede recall@5 (reranker e ordem vetorial), recall@20, MRR, nDCG@5 (ideal sobre os 20 candidatos) e top 5 com o mesmo documento em dois formatos. `score_decisao` = maior score entre a busca da pergunta e a busca com histórico; `curva_limiar` usa esse valor;
@@ -259,7 +259,7 @@ Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/
 uv run pytest
 ```
 
-São 129 testes em 16 arquivos:
+São 130 testes em 16 arquivos:
 
 | Arquivo | Testes |
 | --- | ---: |
@@ -272,7 +272,7 @@ São 129 testes em 16 arquivos:
 | oci_cloud | 8 |
 | contacts_formatting | 7 |
 | sync | 7 |
-| maintenance | 6 |
+| maintenance | 7 |
 | processing | 5 |
 | document_search | 3 |
 | embeddings | 3 |
@@ -288,7 +288,7 @@ Histórico de execuções:
   - Antes da correção, isso quebrava `tests/test_agent.py` e `test_maintenance.py::test_usando_modelo_restaura_variavel`, porque `agents/agent.py` importava LangChain/LangGraph no topo do módulo.
   - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
   - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
-- **2026-12-15:** 129/129 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
+- **2026-12-15:** 130/130 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.
