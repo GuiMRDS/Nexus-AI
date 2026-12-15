@@ -2,7 +2,7 @@ import pytest
 
 import agents.agent as agent_module
 from agents.validation import RespostaGerada
-from processing.retrieval import RetrievedPassage
+from processing.retrieval import Recuperacao, RetrievedPassage
 
 
 def passage(text, score, **metadata):
@@ -20,6 +20,14 @@ class FakeRetriever:
 
     def retrieve(self, query, *, limit=5, candidate_limit=20, where=None):
         return self.passages
+
+    def retrieve_detalhado(self, query, *, limit=5, candidate_limit=20, where=None):
+        return Recuperacao(
+            consulta=query,
+            candidatos=self.retrieve(query, limit=limit),
+            limit=limit,
+            tempos_ms={"embedding": 1.0, "busca": 2.0, "rerank": 3.0},
+        )
 
 
 class FakeAgent:
@@ -153,7 +161,7 @@ def test_resposta_invalida_duas_vezes_vira_fallback(configurar):
     assert "999" not in response.resposta
 
 
-class RetrieverPorConsulta:
+class RetrieverPorConsulta(FakeRetriever):
     """Só encontra trechos quando a consulta contém o termo esperado."""
 
     def __init__(self, termo, passages):

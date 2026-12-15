@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
 Canal = Literal["chat", "email", "texto"]
 
@@ -19,6 +19,36 @@ class Fonte(BaseModel):
         default=None,
         description="Data (AAAA-MM-DD) da última atualização do arquivo.",
     )
+
+
+MotivoFallback = Literal["sem_trechos", "modelo_sem_resposta", "validacao", "orcamento"]
+
+
+class Diagnostico(BaseModel):
+    """Telemetria interna de uma execução do agente.
+
+    Não faz parte da resposta pública da API: viaja em `AgentResponse.diagnostico`
+    (atributo privado, fora do JSON e do OpenAPI) para o monitoramento e a avaliação.
+    """
+
+    consulta: str | None = None
+    consulta_com_historico: bool = False
+    # Todos os candidatos da busca vetorial, já na ordem do reranker:
+    # {arquivo, secao, localizacao, score, distancia, posicao_vetorial}.
+    candidatos: list[dict[str, Any]] = Field(default_factory=list)
+    # Trechos acima do limiar enviados ao LLM, numerados como [Documento N].
+    trechos_usados: list[dict[str, Any]] = Field(default_factory=list)
+    tempos_ms: dict[str, float] = Field(default_factory=dict)
+    chamadas_llm: int = 0
+    tokens_entrada: int = 0
+    tokens_saida: int = 0
+    documentos_citados: list[int] = Field(default_factory=list)
+    rejeitada_1a_tentativa: bool = False
+    problemas_validacao: list[str] = Field(default_factory=list)
+    motivo_fallback: MotivoFallback | None = None
+
+    def somar_tempo(self, etapa: str, ms: float) -> None:
+        self.tempos_ms[etapa] = round(self.tempos_ms.get(etapa, 0.0) + ms, 2)
 
 
 class AgentResponse(BaseModel):
@@ -45,6 +75,16 @@ class AgentResponse(BaseModel):
         default=None,
         description="Identificador da interação registrada, usado para enviar feedback.",
     )
+
+    _diagnostico: Diagnostico | None = PrivateAttr(default=None)
+
+    @property
+    def diagnostico(self) -> Diagnostico | None:
+        return self._diagnostico
+
+    def com_diagnostico(self, diagnostico: Diagnostico) -> "AgentResponse":
+        self._diagnostico = diagnostico
+        return self
 
 
 # Turnos anteriores enviados ao agente; mais que isso só aumenta o prompt.

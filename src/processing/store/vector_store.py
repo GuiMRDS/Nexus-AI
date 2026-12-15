@@ -184,6 +184,17 @@ class VectorStore:
             raise ValueError("'limit' deve ser maior ou igual a 1.")
 
         query_vector = self.embedding_service.encode_query(query)
+        return self.search_by_vector(query_vector, limit=limit, where=where)
+
+    def search_by_vector(
+        self,
+        query_vector: list[float],
+        limit: int = 5,
+        where: dict[str, Any] | None = None,
+    ) -> list[VectorSearchResult]:
+        """Busca a partir de um embedding já calculado (permite medir cada etapa)."""
+        if limit < 1:
+            raise ValueError("'limit' deve ser maior ou igual a 1.")
 
         response = self._collection.query(
             query_embeddings=[query_vector],

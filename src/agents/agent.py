@@ -1,11 +1,18 @@
+import time
 from functools import lru_cache
+from typing import Any
 from uuid import uuid4
 
 from agents.contacts import carregar_contatos
 from agents.validation import RespostaGerada, filtrar_por_relevancia, validar_resposta
 from nexus_ai.config import get_groq_api_key, get_groq_model, get_min_relevance
-from nexus_ai.schemas import AgentResponse, Fonte, Turno
-from processing.retrieval import RetrievedPassage, Retriever, montar_contexto_vetorial
+from nexus_ai.schemas import AgentResponse, Diagnostico, Fonte, MotivoFallback, Turno
+from processing.retrieval import (
+    Recuperacao,
+    RetrievedPassage,
+    Retriever,
+    montar_contexto_vetorial,
+)
 
 RESPOSTA_NAO_ENCONTRADA = "Não encontrei essa informação nos documentos disponíveis."
 
@@ -69,7 +76,10 @@ def _fonte(passage: RetrievedPassage) -> Fonte:
     )
 
 
-def resposta_sem_informacao() -> AgentResponse:
+def resposta_sem_informacao(
+    motivo: MotivoFallback | None = None,
+    diagnostico: Diagnostico | None = None,
+) -> AgentResponse:
     """Fallback: informa a ausência da informação e indica as áreas responsáveis."""
     linhas = [
         RESPOSTA_NAO_ENCONTRADA,
@@ -81,12 +91,14 @@ def resposta_sem_informacao() -> AgentResponse:
         linhas.extend(
             f"- {contato.area}: {contato.contato} ({contato.assuntos})" for contato in contatos
         )
+    diagnostico = diagnostico or Diagnostico()
+    diagnostico.motivo_fallback = motivo
     return AgentResponse(
         resposta="\n".join(linhas),
         fontes=[],
         usou_rag=False,
         encontrou_resposta=False,
-    )
+    ).com_diagnostico(diagnostico)
 
 
 def _conversa_anterior(historico: list[Turno]) -> str:
@@ -95,11 +107,29 @@ def _conversa_anterior(historico: list[Turno]) -> str:
     )
 
 
+def _uso_de_tokens(result: dict[str, Any]) -> tuple[int, int]:
+    """Soma o `usage_metadata` das mensagens do modelo geradas nesta chamada.
+
+    Cada chamada usa um `thread_id` novo, então todas as mensagens de IA do
+    resultado pertencem a ela (inclusive a da saída estruturada, quando existir).
+    """
+    entrada = saida = 0
+    for message in result.get("messages") or []:
+        uso = getattr(message, "usage_metadata", None)
+        if uso is None and isinstance(message, dict):
+            uso = message.get("usage_metadata")
+        if uso:
+            entrada += int(uso.get("input_tokens") or 0)
+            saida += int(uso.get("output_tokens") or 0)
+    return entrada, saida
+
+
 def _gerar(
     pergunta: str,
     contexto: str,
     problemas: list[str] | None = None,
     historico: list[Turno] | None = None,
+    diagnostico: Diagnostico | None = None,
 ) -> RespostaGerada:
     user_message = ""
     if historico:
@@ -120,10 +150,20 @@ def _gerar(
             "sustentarem a resposta, defina encontrou_resposta como false."
         )
 
-    result = get_agent().invoke(
-        {"messages": [{"role": "user", "content": user_message}]},
-        config={"configurable": {"thread_id": str(uuid4())}},
-    )
+    inicio = time.perf_counter()
+    try:
+        result = get_agent().invoke(
+            {"messages": [{"role": "user", "content": user_message}]},
+            config={"configurable": {"thread_id": str(uuid4())}},
+        )
+    finally:
+        if diagnostico is not None:
+            diagnostico.chamadas_llm += 1
+            diagnostico.somar_tempo("llm", (time.perf_counter() - inicio) * 1000)
+    if diagnostico is not None:
+        entrada, saida = _uso_de_tokens(result)
+        diagnostico.tokens_entrada += entrada
+        diagnostico.tokens_saida += saida
     structured_response = result.get("structured_response")
     if structured_response is None:
         raise RuntimeError("O agente não retornou uma resposta estruturada.")
@@ -132,42 +172,93 @@ def _gerar(
     return structured_response
 
 
-def _recuperar(pergunta: str, historico: list[Turno]) -> list[RetrievedPassage]:
+def _resumo_trecho(passage: RetrievedPassage) -> dict[str, Any]:
+    return {
+        "arquivo": passage.source,
+        "secao": passage.metadata.get("section_title") or None,
+        "localizacao": passage.location,
+        "score": passage.rerank_score,
+        "distancia": passage.vector_distance,
+        "posicao_vetorial": passage.vector_rank,
+    }
+
+
+def _buscar(consulta: str, diagnostico: Diagnostico) -> Recuperacao:
+    recuperacao = get_retriever().retrieve_detalhado(consulta, limit=5, candidate_limit=20)
+    for etapa, ms in recuperacao.tempos_ms.items():
+        diagnostico.somar_tempo(etapa, ms)
+    diagnostico.consulta = consulta
+    diagnostico.candidatos = [_resumo_trecho(p) for p in recuperacao.candidatos]
+    return recuperacao
+
+
+def _recuperar(
+    pergunta: str,
+    historico: list[Turno],
+    diagnostico: Diagnostico | None = None,
+) -> list[RetrievedPassage]:
     """Busca pela pergunta; se nada for relevante, tenta junto da pergunta anterior.
 
     Perguntas de continuação ("e no plano Pro?") quase não têm conteúdo sozinhas.
     A segunda busca só acontece quando a primeira falha, para não puxar o assunto
     antigo quando o usuário muda de tema.
     """
+    diagnostico = diagnostico if diagnostico is not None else Diagnostico()
     min_score = get_min_relevance()
-    passages = get_retriever().retrieve(pergunta, limit=5, candidate_limit=20)
-    relevantes = filtrar_por_relevancia(passages, min_score)
+    relevantes = filtrar_por_relevancia(_buscar(pergunta, diagnostico).passages, min_score)
     if relevantes or not historico:
         return relevantes
 
+    diagnostico.consulta_com_historico = True
     consulta = f"{historico[-1].pergunta} {pergunta}"
-    passages = get_retriever().retrieve(consulta, limit=5, candidate_limit=20)
-    return filtrar_por_relevancia(passages, min_score)
+    return filtrar_por_relevancia(_buscar(consulta, diagnostico).passages, min_score)
+
+
+def _validar(
+    gerada: RespostaGerada,
+    relevantes: list[RetrievedPassage],
+    pergunta: str,
+    diagnostico: Diagnostico,
+) -> list[str]:
+    inicio = time.perf_counter()
+    problemas = validar_resposta(gerada, relevantes, pergunta)
+    diagnostico.somar_tempo("validacao", (time.perf_counter() - inicio) * 1000)
+    return problemas
 
 
 def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> AgentResponse:
-    """Recupera os trechos relevantes, gera a resposta e valida o respaldo nos documentos."""
+    """Recupera os trechos relevantes, gera a resposta e valida o respaldo nos documentos.
+
+    A resposta leva em `diagnostico` (fora do JSON da API) os tempos por etapa,
+    os tokens de todas as chamadas ao LLM e o motivo do fallback, quando houver.
+    """
     historico = historico or []
-    relevantes = _recuperar(pergunta, historico)
+    diagnostico = Diagnostico()
+    relevantes = _recuperar(pergunta, historico, diagnostico)
     # Sem trecho relevante o suficiente, nem chama o LLM: evita respostas sem base.
     if not relevantes:
-        return resposta_sem_informacao()
+        return resposta_sem_informacao("sem_trechos", diagnostico)
 
+    diagnostico.trechos_usados = [
+        {**_resumo_trecho(p), "documento": n, "texto": p.text}
+        for n, p in enumerate(relevantes, start=1)
+    ]
     contexto = montar_contexto_vetorial(relevantes)
-    gerada = _gerar(pergunta, contexto, historico=historico)
-    problemas = validar_resposta(gerada, relevantes, pergunta)
+    gerada = _gerar(pergunta, contexto, historico=historico, diagnostico=diagnostico)
+    problemas = _validar(gerada, relevantes, pergunta, diagnostico)
     if problemas:
-        gerada = _gerar(pergunta, contexto, problemas, historico)
-        problemas = validar_resposta(gerada, relevantes, pergunta)
+        diagnostico.rejeitada_1a_tentativa = True
+        diagnostico.problemas_validacao = list(problemas)
+        gerada = _gerar(pergunta, contexto, problemas, historico, diagnostico)
+        problemas = _validar(gerada, relevantes, pergunta, diagnostico)
 
-    if problemas or not gerada.encontrou_resposta:
-        return resposta_sem_informacao()
+    if problemas:
+        diagnostico.problemas_validacao += problemas
+        return resposta_sem_informacao("validacao", diagnostico)
+    if not gerada.encontrou_resposta:
+        return resposta_sem_informacao("modelo_sem_resposta", diagnostico)
 
+    diagnostico.documentos_citados = list(dict.fromkeys(gerada.documentos_citados))
     # As fontes vêm dos metadados reais dos trechos citados, não do texto do modelo.
     fontes: list[Fonte] = []
     for numero in dict.fromkeys(gerada.documentos_citados):
@@ -179,7 +270,7 @@ def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> Agen
         fontes=fontes,
         usou_rag=True,
         encontrou_resposta=True,
-    )
+    ).com_diagnostico(diagnostico)
 
 
 def main() -> None:
