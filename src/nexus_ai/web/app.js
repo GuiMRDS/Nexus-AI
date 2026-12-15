@@ -106,7 +106,10 @@
       ? iso.slice(0, 10).split("-").reverse().join("/")
       : iso || "";
   const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
-  const secs = (ms) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+  /** Uma casa decimal com vírgula (padrão pt-BR), como nos demais números do painel. */
+  const dec1 = (v) =>
+    v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const secs = (ms) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${dec1(ms / 1000)} s`);
   /** Valores em dólar: centavos a partir de US$ 1; abaixo disso, 2 algarismos significativos. */
   const usd = (v) =>
     v == null
@@ -575,7 +578,7 @@
         ${kpi(m.total_perguntas, "", "Perguntas recebidas", `${m.erros} com erro`)}
         ${kpi(m.taxa_sem_resposta == null ? "—" : Math.round(m.taxa_sem_resposta * 100), m.taxa_sem_resposta == null ? "" : "%", "Sem resposta na base", `${m.sem_resposta} perguntas`, gapAlert)}
         ${kpi(fb.taxa_negativa == null ? "—" : Math.round(fb.taxa_negativa * 100), fb.taxa_negativa == null ? "" : "%", "Feedback negativo", `${fb.positivo} positivos · ${fb.negativo} negativos`, negAlert)}
-        ${kpi(lat == null ? "—" : (lat / 1000).toFixed(1), lat == null ? "" : "s", "Tempo médio de resposta", `p95 ${secs(m.latencia_p95_ms)}`)}
+        ${kpi(lat == null ? "—" : dec1(lat / 1000), lat == null ? "" : "s", "Tempo médio de resposta", `p95 ${secs(m.latencia_p95_ms)}`)}
       </div></section>`;
 
     html += custoHtml(m.custo, kpi);
