@@ -183,28 +183,43 @@ def span(nome: str, **atributos: Any):
             atual._otel.end()
 
 
-def registrar_span(nome: str, duracao_ms: float, **atributos: Any) -> None:
-    """Grava um estágio já medido (ex.: embedding e rerank, cronometrados no `Retriever`).
+def registrar_spans(etapas: list[tuple[str, float]]) -> None:
+    """Grava estágios já medidos, na ordem em que rodaram e terminando agora.
 
-    O span termina agora e começa `duracao_ms` antes; estágios consecutivos medidos
-    juntos ficam empilhados no fim do span pai, o que basta para ver quanto cada um custou.
+    Ex.: embedding, busca e rerank, cronometrados dentro do `Retriever`. O último termina
+    no instante da chamada, e cada anterior termina onde o seguinte começa.
     """
+    trace = _trace_atual.get()
+    if trace is None or not etapas:
+        return
+    pai = _span_atual.get()
+    fim_rel = trace.relativo_ms(time.perf_counter())
+    fim_ns = time.time_ns()
+    novos = []
+    for nome, duracao_ms in reversed(etapas):
+        inicio_rel = fim_rel - duracao_ms
+        inicio_ns = fim_ns - int(duracao_ms * 1_000_000)
+        novos.append(
+            Span(
+                id=uuid4().hex[:16],
+                nome=nome,
+                pai=pai.id if pai else None,
+                inicio_ms=inicio_rel,
+                duracao_ms=duracao_ms,
+            )
+        )
+        otel = _abrir_otel(nome, pai, {}, start_time=inicio_ns)
+        if otel is not None:
+            otel.end(end_time=fim_ns)
+        fim_rel, fim_ns = inicio_rel, inicio_ns
+    trace.spans.extend(reversed(novos))
+
+
+def registrar_span(nome: str, duracao_ms: float, **atributos: Any) -> None:
+    """Grava um único estágio já medido, terminando agora."""
     trace = _trace_atual.get()
     if trace is None:
         return
-    pai = _span_atual.get()
-    fim = time.perf_counter()
-    limpos = _limpar(atributos)
-    novo = Span(
-        id=uuid4().hex[:16],
-        nome=nome,
-        pai=pai.id if pai else None,
-        inicio_ms=trace.relativo_ms(fim) - duracao_ms,
-        duracao_ms=duracao_ms,
-        atributos=limpos,
-    )
-    fim_ns = time.time_ns()
-    otel = _abrir_otel(nome, pai, limpos, start_time=fim_ns - int(duracao_ms * 1_000_000))
-    if otel is not None:
-        otel.end(end_time=fim_ns)
-    trace.spans.append(novo)
+    registrar_spans([(nome, duracao_ms)])
+    if atributos:
+        trace.spans[-1].definir(**atributos)

@@ -16,7 +16,7 @@ from nexus_ai.config import (
     get_min_relevance,
 )
 from nexus_ai.schemas import AgentResponse, Diagnostico, Fonte, MotivoFallback, Turno
-from nexus_ai.tracing import iniciar_trace, registrar_span, span
+from nexus_ai.tracing import iniciar_trace, registrar_spans, span
 from processing.retrieval import (
     Recuperacao,
     RetrievedPassage,
@@ -238,7 +238,7 @@ def registrar_recuperacao(recuperacao: Recuperacao, diagnostico: Diagnostico) ->
     """Soma os tempos no diagnóstico e grava um span por estágio da recuperação."""
     for etapa, ms in recuperacao.tempos_ms.items():
         diagnostico.somar_tempo(etapa, ms)
-        registrar_span(etapa, ms)
+    registrar_spans(list(recuperacao.tempos_ms.items()))
     diagnostico.consulta = recuperacao.consulta
     diagnostico.candidatos = [resumo_trecho(p) for p in recuperacao.candidatos]
 

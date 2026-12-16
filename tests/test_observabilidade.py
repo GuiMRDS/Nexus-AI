@@ -2,6 +2,7 @@ import io
 import json
 import logging
 
+import pytest
 from fastapi.testclient import TestClient
 
 import nexus_ai.api as api_module
@@ -9,7 +10,7 @@ from nexus_ai.api import app
 from nexus_ai.logs import FormatadorJSON, interacao_atual, mascarar
 from nexus_ai.monitoring import MonitoringStore
 from nexus_ai.schemas import AgentResponse, Diagnostico
-from nexus_ai.tracing import iniciar_trace, registrar_span, span, trace_atual
+from nexus_ai.tracing import iniciar_trace, registrar_span, registrar_spans, span, trace_atual
 
 client = TestClient(app)
 
@@ -159,3 +160,12 @@ def test_api_loga_json_sem_a_pergunta(monkeypatch):
     assert evento["interacao_id"] == interacao
     assert evento["ferramentas"] == ["calcular"]
     assert "ana@x.com" not in saida.getvalue() and "quanto custa" not in saida.getvalue()
+
+
+def test_estagios_medidos_ficam_em_sequencia():
+    with iniciar_trace() as trace, span("recuperacao"):
+        registrar_spans([("embedding", 10.0), ("busca", 2.0), ("rerank", 30.0)])
+    _, _, embedding, busca, rerank = trace.como_lista()
+    assert [embedding["nome"], busca["nome"], rerank["nome"]] == ["embedding", "busca", "rerank"]
+    assert embedding["inicio_ms"] + 10.0 == pytest.approx(busca["inicio_ms"])
+    assert busca["inicio_ms"] + 2.0 == pytest.approx(rerank["inicio_ms"])
