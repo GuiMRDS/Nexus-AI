@@ -239,7 +239,10 @@ def _calcular(estado: Estado, args: Calcular) -> str:
     except ErroCalculo as exc:
         return f"Erro: {exc}"
     estado.calculos.append(calculo)
-    return f"Resultado: {formatar_resultado(calculo.resultado)}"
+    return (
+        f"Resultado: {formatar_resultado(calculo.resultado)}. Pode usar esse valor na resposta, "
+        "citando os trechos de onde vieram os números da conta."
+    )
 
 
 def _consultar_contato(estado: Estado, args: ConsultarContato) -> str:

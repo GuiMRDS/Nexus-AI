@@ -47,7 +47,8 @@ class BuscarDocumentos(BaseModel):
 
 class Calcular(BaseModel):
     """Faz uma conta com números que aparecem nos documentos (somas, diferenças, totais,
-    descontos). Use só os números dos trechos; aceita + - * / ** ( ) e porcentagem (10%)."""
+    descontos). Use só os números dos trechos, mais as constantes 1, 12 (meses do ano) e
+    100, que não precisam estar nos trechos. Aceita + - * / ** ( ) e porcentagem (10%)."""
 
     expressao: str = Field(
         description="Expressão aritmética, ex.: 79.90 * 12 * (1 - 10%).", max_length=200

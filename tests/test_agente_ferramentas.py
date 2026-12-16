@@ -119,7 +119,7 @@ def test_busca_calcula_e_responde_com_fontes_dos_metadados(agente):
     # A segunda busca continua a numeração: o trecho novo é o [Documento 2].
     resultado_busca = llm.recebidas[1][-1]["content"]
     assert "[Documento 2]" in resultado_busca and "249,00" in resultado_busca
-    assert llm.recebidas[2][-1]["content"] == "Resultado: 169,10"
+    assert llm.recebidas[2][-1]["content"].startswith("Resultado: 169,10.")
 
 
 def test_resposta_com_numero_sem_conta_e_rejeitada_uma_vez_e_corrigida(agente):
