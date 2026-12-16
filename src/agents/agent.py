@@ -3,6 +3,8 @@ from functools import lru_cache
 from typing import Any
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from agents.contacts import carregar_contatos
 from agents.validation import RespostaGerada, filtrar_por_relevancia, validar_resposta
 from nexus_ai.config import get_groq_api_key, get_groq_model, get_min_relevance
@@ -15,6 +17,13 @@ from processing.retrieval import (
 )
 
 RESPOSTA_NAO_ENCONTRADA = "Não encontrei essa informação nos documentos disponíveis."
+PROBLEMA_FORMATO = (
+    "A resposta não veio no formato pedido. Devolva só o objeto JSON com os campos "
+    "resposta, encontrou_resposta e documentos_citados, sem repetir o schema."
+)
+# Trechos enviados ao LLM e candidatos da busca vetorial que passam pelo reranker.
+LIMITE_TRECHOS = 5
+LIMITE_CANDIDATOS = 20
 
 
 @lru_cache(maxsize=1)
@@ -26,6 +35,7 @@ def get_agent():
     e testado sem carregar o LLM nem as extensões nativas do LangGraph.
     """
     from langchain.agents import create_agent
+    from langchain.agents.structured_output import ProviderStrategy
     from langchain_groq import ChatGroq
     from langgraph.checkpoint.memory import InMemorySaver
 
@@ -39,7 +49,9 @@ def get_agent():
         model=model,
         tools=[],
         checkpointer=InMemorySaver(),
-        response_format=RespostaGerada,
+        # Saída estruturada nativa da Groq em modo strict (decodificação restrita ao
+        # schema). Sem strict, o gpt-oss-120b às vezes devolvia o próprio schema.
+        response_format=ProviderStrategy(RespostaGerada, strict=True),
         system_prompt=(
             "Você é o assistente de atendimento do SaaS Nexus_IA. Responda sempre em português brasileiro. "
             "Responda SOMENTE com base nos trechos de documentação enviados junto com a pergunta. "
@@ -124,6 +136,15 @@ def _uso_de_tokens(result: dict[str, Any]) -> tuple[int, int]:
     return entrada, saida
 
 
+class SaidaInvalida(Exception):
+    """O LLM respondeu, mas a saída não é uma `RespostaGerada` válida."""
+
+
+def _erro_de_saida_estruturada(exc: Exception) -> bool:
+    # Comparado pelo nome para não importar o LangChain fora de get_agent().
+    return any(cls.__name__ == "StructuredOutputError" for cls in type(exc).__mro__)
+
+
 def _gerar(
     pergunta: str,
     contexto: str,
@@ -156,6 +177,10 @@ def _gerar(
             {"messages": [{"role": "user", "content": user_message}]},
             config={"configurable": {"thread_id": str(uuid4())}},
         )
+    except Exception as exc:
+        if _erro_de_saida_estruturada(exc):
+            raise SaidaInvalida(str(exc)) from exc
+        raise
     finally:
         if diagnostico is not None:
             diagnostico.chamadas_llm += 1
@@ -166,13 +191,16 @@ def _gerar(
         diagnostico.tokens_saida += saida
     structured_response = result.get("structured_response")
     if structured_response is None:
-        raise RuntimeError("O agente não retornou uma resposta estruturada.")
+        raise SaidaInvalida("O agente não retornou uma resposta estruturada.")
     if not isinstance(structured_response, RespostaGerada):
-        structured_response = RespostaGerada.model_validate(structured_response)
+        try:
+            structured_response = RespostaGerada.model_validate(structured_response)
+        except ValidationError as exc:
+            raise SaidaInvalida(str(exc)) from exc
     return structured_response
 
 
-def _resumo_trecho(passage: RetrievedPassage) -> dict[str, Any]:
+def resumo_trecho(passage: RetrievedPassage) -> dict[str, Any]:
     return {
         "arquivo": passage.source,
         "secao": passage.metadata.get("section_title") or None,
@@ -183,12 +211,19 @@ def _resumo_trecho(passage: RetrievedPassage) -> dict[str, Any]:
     }
 
 
+def consulta_com_historico(pergunta: str, historico: list[Turno]) -> str:
+    """Consulta da segunda busca: a pergunta anterior dá o assunto à de continuação."""
+    return f"{historico[-1].pergunta} {pergunta}"
+
+
 def _buscar(consulta: str, diagnostico: Diagnostico) -> Recuperacao:
-    recuperacao = get_retriever().retrieve_detalhado(consulta, limit=5, candidate_limit=20)
+    recuperacao = get_retriever().retrieve_detalhado(
+        consulta, limit=LIMITE_TRECHOS, candidate_limit=LIMITE_CANDIDATOS
+    )
     for etapa, ms in recuperacao.tempos_ms.items():
         diagnostico.somar_tempo(etapa, ms)
     diagnostico.consulta = consulta
-    diagnostico.candidatos = [_resumo_trecho(p) for p in recuperacao.candidatos]
+    diagnostico.candidatos = [resumo_trecho(p) for p in recuperacao.candidatos]
     return recuperacao
 
 
@@ -210,7 +245,7 @@ def _recuperar(
         return relevantes
 
     diagnostico.consulta_com_historico = True
-    consulta = f"{historico[-1].pergunta} {pergunta}"
+    consulta = consulta_com_historico(pergunta, historico)
     return filtrar_por_relevancia(_buscar(consulta, diagnostico).passages, min_score)
 
 
@@ -224,6 +259,22 @@ def _validar(
     problemas = validar_resposta(gerada, relevantes, pergunta)
     diagnostico.somar_tempo("validacao", (time.perf_counter() - inicio) * 1000)
     return problemas
+
+
+def _gerar_e_validar(
+    pergunta: str,
+    contexto: str,
+    relevantes: list[RetrievedPassage],
+    historico: list[Turno],
+    diagnostico: Diagnostico,
+    problemas: list[str] | None = None,
+) -> tuple[RespostaGerada | None, list[str]]:
+    """Uma geração: devolve a resposta (None se a saída veio fora do formato) e os problemas."""
+    try:
+        gerada = _gerar(pergunta, contexto, problemas, historico, diagnostico)
+    except SaidaInvalida:
+        return None, [PROBLEMA_FORMATO]
+    return gerada, _validar(gerada, relevantes, pergunta, diagnostico)
 
 
 def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> AgentResponse:
@@ -240,21 +291,23 @@ def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> Agen
         return resposta_sem_informacao("sem_trechos", diagnostico)
 
     diagnostico.trechos_usados = [
-        {**_resumo_trecho(p), "documento": n, "texto": p.text}
+        {**resumo_trecho(p), "documento": n, "texto": p.text}
         for n, p in enumerate(relevantes, start=1)
     ]
     contexto = montar_contexto_vetorial(relevantes)
-    gerada = _gerar(pergunta, contexto, historico=historico, diagnostico=diagnostico)
-    problemas = _validar(gerada, relevantes, pergunta, diagnostico)
+    gerada, problemas = _gerar_e_validar(pergunta, contexto, relevantes, historico, diagnostico)
     if problemas:
+        # Uma única nova geração, seja por falha de validação ou de formato.
         diagnostico.rejeitada_1a_tentativa = True
         diagnostico.problemas_validacao = list(problemas)
-        gerada = _gerar(pergunta, contexto, problemas, historico, diagnostico)
-        problemas = _validar(gerada, relevantes, pergunta, diagnostico)
+        gerada, problemas = _gerar_e_validar(
+            pergunta, contexto, relevantes, historico, diagnostico, problemas
+        )
 
-    if problemas:
+    if problemas or gerada is None:
         diagnostico.problemas_validacao += problemas
-        return resposta_sem_informacao("validacao", diagnostico)
+        motivo = "saida_invalida" if gerada is None else "validacao"
+        return resposta_sem_informacao(motivo, diagnostico)
     if not gerada.encontrou_resposta:
         return resposta_sem_informacao("modelo_sem_resposta", diagnostico)
 

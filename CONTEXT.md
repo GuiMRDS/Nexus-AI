@@ -2,7 +2,7 @@
 
 Documento de continuidade para sessões de desenvolvimento, revisões de código e ferramentas de IA. Descreve o funcionamento real do código, as decisões tomadas, o estado verificado e as pendências. O guia de uso fica no `README.md`, e o de deploy em `deploy/README.md`.
 
-**Última revisão completa do código:** 2026-11-04.
+**Última revisão completa do código:** 2026-11-04. **Fase 1 (custo e avaliação):** 2026-12-15.
 
 ## 1. Visão geral
 
@@ -23,7 +23,7 @@ Nomenclatura:
 | Python | `.python-version` = 3.13; `requires-python >= 3.11` |
 | Dependências | `pyproject.toml` + `uv.lock` (uv). `requirements.txt` é **legado e desatualizado**: lista pacotes que não são usados (langchain-chroma, pandas, mistune etc.) e não deve ser a referência |
 | API | FastAPI + Uvicorn; chat web em HTML/CSS/JS puros (`src/nexus_ai/web/`) |
-| LLM | Groq via `langchain-groq`; agente criado com `langchain.agents.create_agent` (LangGraph por baixo, `InMemorySaver`), sem tools, com `response_format=RespostaGerada`. Modelo padrão `openai/gpt-oss-120b`, `temperature=0` |
+| LLM | Groq via `langchain-groq`; agente criado com `langchain.agents.create_agent` (LangGraph por baixo, `InMemorySaver`), sem tools, com `response_format=ProviderStrategy(RespostaGerada, strict=True)` (saída estruturada nativa da Groq com decodificação restrita ao schema). Modelo padrão `openai/gpt-oss-120b`, `temperature=0` |
 | Embeddings | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, normalizados |
 | Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (devolve logits, que podem ser negativos) |
 | Banco vetorial | ChromaDB `PersistentClient`, coleção `nexus_documents`, espaço `cosine` |
@@ -67,9 +67,12 @@ src/
 │   └── web/                    # index.html, styles.css, app.js
 └── maintenance/
     ├── curadoria.py            # relatorio_curadoria (inventário × arquivos)
-    └── avaliacao.py            # avaliação de modelos com perguntas.jsonl
+    ├── avaliacao.py            # métricas por etapa: recuperação, geração, alucinação, operação
+    ├── juiz.py                 # LLM-juiz de fidelidade (opcional) + prompts/juiz_fidelidade_v1.md
+    └── relatorio_avaliacao.py  # JSON, Markdown e PNG em docs/resultados/
 scripts/                        # CLIs finas sobre os módulos acima
-tests/                          # 108 testes
+docs/resultados/                # relatórios de avaliação versionados + README com as decisões
+tests/                          # 130 testes
 deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env.example, README
 ```
 
@@ -77,7 +80,7 @@ deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env
 
 Arquivos envolvidos: `processing/pipeline.py`, `store/indexing.py` e `store/sync.py`.
 
-1. **Descoberta:** `index_directory` / `sync_directory` percorrem a pasta (recursiva por padrão) e filtram por `SUPPORTED_EXTENSIONS`: `.pdf .docx .xlsx .xlsm .pptx .md .markdown .csv .json .html .htm .txt`.
+1. **Descoberta:** `index_directory` / `sync_directory` usam `arquivos_indexaveis` (`indexing.py`): percorrem a pasta (recursiva por padrão), filtram por `SUPPORTED_EXTENSIONS` (`.pdf .docx .xlsx .xlsm .pptx .md .markdown .csv .json .html .htm .txt`) e descartam os padrões glob de `<raiz>/.nexusignore` (caminho relativo ou só o nome; `#` = comentário). Hoje ficam fora a cópia em PDF do FAQ, o inventário e o plano de coleta.
 2. **Categoria:** `category_from_path` usa a primeira subpasta abaixo da raiz (`suporte`, `comercial`, `produto`, `privacidade-legal`). Arquivos na raiz ficam como `geral`.
 3. **Extração** (`extractors.py`): cada formato vira uma lista de `ExtractedSection(text, location_type, location, section_title)`.
 
@@ -114,8 +117,10 @@ Arquivos envolvidos: `processing/pipeline.py`, `store/indexing.py` e `store/sync
    - Os arquivos novos ou alterados são reindexados, e os apagados são removidos do índice.
    - Se um arquivo falhar, a entrada antiga continua no manifesto e ele é tentado de novo na próxima execução.
    - Entradas de outras pastas no mesmo manifesto não são tocadas.
+   - Um arquivo que entra no `.nexusignore` some da descoberta e é removido do índice como se tivesse sido apagado. Isso depende do manifesto: num índice criado só por `index_directory`, é preciso recriar o índice.
+   - `source_path` e as chaves do manifesto são caminhos **absolutos**. Mover o repositório faz o sync tratar tudo como novo e duplicar os trechos (aconteceu em 2026-12-15, quando a pasta ganhou o nível `IA\`). No container o caminho é fixo (`/app/data`).
 
-Última indexação registrada (2026-10-28): 9 arquivos, 88 chunks e 0 erros. Os 9 arquivos são os 6 das subpastas mais os 3 da raiz (inventário, plano de coleta e contatos).
+Última indexação registrada (2026-12-15): 6 arquivos, 64 chunks e 0 erros (os 5 de conteúdo mais os contatos). Antes do `.nexusignore` eram 9 arquivos e 88 chunks.
 
 ## 5. Fluxo de consulta (agente)
 
@@ -129,22 +134,21 @@ Função: `executar_agente(pergunta, historico)` em `src/agents/agent.py`.
 3. **Geração** (`_gerar`):
    - O prompt de sistema (em `get_agent`, com cache por processo) restringe o modelo aos trechos, proíbe conhecimento externo e pede que valores sejam preservados.
    - A mensagem do usuário traz a conversa anterior (marcada como "não é fonte"), a pergunta e os trechos numerados `[Documento N]`, montados por `montar_contexto_vetorial` com arquivo, seção, localização, área e data.
-   - A saída é `RespostaGerada { resposta, encontrou_resposta, documentos_citados }`.
+   - A saída é `RespostaGerada { resposta, encontrou_resposta, documentos_citados }`, pedida em modo strict: o schema tem todos os campos em `required`, sem `default` e com `additionalProperties: false` (`_schema_estrito` em `validation.py`).
+   - Saída fora do formato (`StructuredOutputError` do LangChain, detectado pelo nome da classe, ou JSON que não valida) vira `SaidaInvalida` e conta como problema da 1ª tentativa, com a mensagem `PROBLEMA_FORMATO`. Outros erros do LLM continuam subindo (502 na API).
 4. **Validação** (`validar_resposta`, determinística):
    - Uma resposta afirmativa precisa citar números `N` válidos.
    - Todo número da resposta precisa aparecer nos trechos citados ou na pergunta atual. A comparação ignora `.` e `,` e zeros à esquerda, e referências "Documento N" não contam.
-   - Se houver problemas, o LLM gera de novo **uma vez**, recebendo a lista de problemas.
-5. **Fallback:** acontece se a validação falhar de novo ou se `encontrou_resposta=false`. A resposta é "Não encontrei essa informação nos documentos disponíveis.", seguida de um aviso de possível fora de escopo e da lista de contatos de `data/documents/07_contatos_areas.md` (`carregar_contatos`).
+   - Se houver problemas (de validação ou de formato), o LLM gera de novo **uma vez**, recebendo a lista de problemas.
+5. **Fallback:** acontece se a nova geração falhar de novo (motivo `validacao`, ou `saida_invalida` se o formato veio errado) ou se `encontrou_resposta=false`. A resposta é "Não encontrei essa informação nos documentos disponíveis.", seguida de um aviso de possível fora de escopo e da lista de contatos de `data/documents/07_contatos_areas.md` (`carregar_contatos`).
 6. **Fontes:** montadas pelo código a partir dos metadados dos trechos citados, sem duplicatas: `arquivo`, `secao`, `localizacao` ("página 2", "linhas 2-5"…), `area` e `atualizado_em` (AAAA-MM-DD de `file_modified_at`).
 7. **API:** registra a interação, adiciona `resposta_formatada` (`formatting.py`: `chat` = Markdown com "**Fontes**"; `email` = saudação e assinatura; `texto` = sem Markdown) e o `interacao_id`.
 
 Modelos e agente são carregados sob demanda, com `lru_cache` em `get_agent` e `get_retriever`. A API importa o agente só na primeira pergunta, então os testes da API não carregam modelos.
 
-**Calibração do limiar** (2026-10-28, com os modelos reais):
-- perguntas cobertas: score máximo entre -3,04 e 10,3;
-- perguntas fora do escopo: entre -8,6 e -2,83.
-
-As faixas se sobrepõem levemente, então os casos limítrofes chegam ao LLM, que é a segunda barreira.
+**Calibração do limiar** (2026-12-15, 99 casos, modelos reais; detalhes em `docs/resultados/README.md`):
+- score máximo das perguntas que devem ser respondidas: -5,83 a 10,92; das que não devem: -6,98 a 7,58. Limítrofes e adversariais usam o vocabulário do domínio, então nenhum limiar as separa;
+- `-3.5` foi mantido por ser o joelho da curva (precisão 76,9%, recall 92,3%, F1 0,839). Subir para -3,0 barra 1 caso válido para barrar só 2 indevidos; baixar para -6,0 manda 13 indevidos a mais ao LLM. Baixar só com a avaliação completa provando que os falsos positivos não pioram.
 
 ## 6. API e interface
 
@@ -172,7 +176,7 @@ Thread de sincronização: com `NEXUS_SYNC_INTERVALO_MIN > 0`, o `lifespan` inic
 Interface (`web/`):
 - Usa `sessionStorage` para guardar a conversa e envia as 3 últimas trocas respondidas como `historico`.
 - Mostra o selo "Agente de IA · não é uma pessoa" e as fontes de cada resposta.
-- Tem 👍/👎 com motivos rápidos e comentário, painel de qualidade (métricas + curadoria), tema claro/escuro e layout para celular.
+- Tem 👍/👎 com motivos rápidos e comentário, painel de qualidade (indicadores, custo do LLM a partir do bloco `custo` das métricas, volume, lacunas, curadoria), tema claro/escuro e layout para celular.
 - O CSS cita referências visuais (AETHEREAL, VITALIS, Monotone, KINETIC/ONYX) de uma pasta `design-system/` que **não está versionada no repositório**.
 - Validação manual de 2026-10-28: screenshots nos temas claro e escuro, em 1440px e 390px.
 
@@ -183,12 +187,17 @@ Interface (`web/`):
   - status diferente de "Aprovado…";
   - arquivo alterado depois da revisão;
   - arquivo ausente;
-  - arquivo sem inventário.
+  - arquivo sem inventário (os do `.nexusignore` não contam, porque não estão no índice; ainda contam para conferir se um registro tem arquivo).
 - `maintenance/avaliacao.py`:
-  - roda `data/avaliacao/perguntas.jsonl` (15 casos: `pergunta`, `deve_responder`, `esperado`, `historico` opcional; linhas com `//` são ignoradas);
+  - `data/avaliacao/perguntas.jsonl`: 99 casos com `id`, `categoria` (7: factual, numerico, calculo, multi_turno, fora_do_escopo, limitrofe, adversarial), `pergunta`, `deve_responder`, `esperado`, `proibido`, `fontes_esperadas` (`{arquivo, secao}`) e `historico`; linhas com `//` são ignoradas;
+  - **recuperação** (`avaliar_recuperacao`, sem LLM): reproduz `_recuperar` do agente com um `Buscador` (`buscar_no_indice` no real, fake nos testes) e mede recall@5 (reranker e ordem vetorial), recall@20, MRR, nDCG@5 (ideal sobre os 20 candidatos) e top 5 com o mesmo documento em dois formatos. `score_decisao` = maior score entre a busca da pergunta e a busca com histórico; `curva_limiar` usa esse valor;
+  - **geração** (`avaliar`): cobertura, conteúdo, recusa correta, falsos positivos, `proibido`, e do `Diagnostico`: rejeição na 1ª tentativa, fallback por validação, tokens, custo e tempos por etapa (p50/p95). `juiz` opcional (`maintenance/juiz.py`, prompt versionado com hash no relatório); falha do juiz não interrompe;
+  - ao receber um 429 (limite do provedor), `avaliar` para de chamar o LLM e marca os casos restantes com erro; `anteriores` (`--retomar <json>`) reaproveita os casos sem erro de um relatório do mesmo commit, modelo e conjunto (o relatório registra `retomado_de`). No plano gratuito da Groq, o `gpt-oss-120b` tem 100 requisições por dia;
   - `usando_modelo` troca `GROQ_MODEL` temporariamente e limpa o cache do agente;
   - `candidato_aprovado` exige cobertura e conteúdo maiores ou iguais aos da referência, falsos positivos menores ou iguais e zero erros.
-- Scripts: `index_documents.py`, `sync_documents.py` (`--intervalo`), `curadoria.py` (sai com 1 se houver pendências), `relatorio_qualidade.py`, `avaliar_modelos.py` (salva em `data/avaliacao/resultados/`, fora do Git).
+- `maintenance/relatorio_avaliacao.py`: grava `docs/resultados/AAAA-MM-DD_<commit>[_recuperacao].{json,md}` e `_limiar.png` (matplotlib, extra `avaliacao`). O commit leva `-sujo` se houver alterações não commitadas.
+- Scripts: `index_documents.py`, `sync_documents.py` (`--intervalo`), `curadoria.py` (sai com 1 se houver pendências), `relatorio_qualidade.py`, `avaliar.py` (`--sem-llm`, `--juiz`, `--modelo`, `--limiar`, `--rotulo`), `avaliar_modelos.py` (comparação de modelos; salva em `data/avaliacao/resultados/`, fora do Git).
+- A avaliação com o LLM roda só localmente (chave no `.env`); por decisão do mantenedor, a chave da Groq não vai para o GitHub Actions.
 
 ## 8. Configuração (variáveis de ambiente)
 
@@ -240,6 +249,8 @@ Guia completo em `deploy/README.md`. Resumo:
   - na `main`: testes e lint → imagem arm64 no OCIR (runner ARM nativo) + `oci os object sync --delete` dos documentos → deploy por SSH (troca a tag em `.env`, `compose pull`/`up`) → health check com 30 tentativas.
 - **Estado:** os artefatos foram escritos e testados com fakes (`tests/test_oci_cloud.py`), mas **o build e o deploy nunca foram executados**. Não há Docker nem OCI CLI na máquina de desenvolvimento.
 
+Ponto de atenção: o `.nexusignore` precisa chegar ao bucket pelo `oci os object sync` do CI para que a API também deixe o PDF do FAQ e os arquivos de controle fora do índice. Confirmar no primeiro deploy que o arquivo aparece no bucket (`oci os object list`).
+
 Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/metricas` e `/api/v1/curadoria`, que o Caddy protege. O navegador vai pedir o login de manutenção para abrir o painel. Isso é esperado, mas vale confirmar a experiência no primeiro deploy.
 
 ## 10. Testes
@@ -248,25 +259,26 @@ Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/
 uv run pytest
 ```
 
-São 108 testes em 15 arquivos:
+São 130 testes em 16 arquivos:
 
 | Arquivo | Testes |
 | --- | ---: |
 | api | 22 |
 | config | 17 |
+| avaliacao | 15 |
 | retrieval | 9 |
-| agent | 8 |
-| validation | 8 |
+| agent | 11 |
+| validation | 9 |
 | oci_cloud | 8 |
 | contacts_formatting | 7 |
-| maintenance | 6 |
-| sync | 6 |
+| sync | 7 |
+| maintenance | 7 |
 | processing | 5 |
 | document_search | 3 |
 | embeddings | 3 |
 | reranker | 3 |
+| indexing | 2 |
 | vector_store | 2 |
-| indexing | 1 |
 
 Eles usam modelos, coleções e LLM falsos, e nenhum chama a Groq ou baixa modelos. `tests/conftest.py` aponta `NEXUS_MONITORING_DB` para uma pasta temporária.
 
@@ -276,6 +288,7 @@ Histórico de execuções:
   - Antes da correção, isso quebrava `tests/test_agent.py` e `test_maintenance.py::test_usando_modelo_restaura_variavel`, porque `agents/agent.py` importava LangChain/LangGraph no topo do módulo.
   - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
   - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
+- **2026-12-15:** 130/130 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.
@@ -291,32 +304,38 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Recuperação com reranqueamento e limiar de relevância.
 - Agente com saída estruturada, validação de citações e números, uma nova tentativa, fallback com contatos, fontes vindas dos metadados e uso do histórico.
 - API, chat web, feedback, métricas e curadoria.
-- Sincronização incremental (script ou thread), relatório de qualidade e avaliação de modelos (código pronto).
+- Sincronização incremental (script ou thread), relatório de qualidade e avaliação de modelos.
+- Rastreamento de tokens e custo por consulta, orçamento diário (fase 1.1).
+- Avaliação por etapa com 99 casos; linha de base da recuperação e calibração do limiar em `docs/resultados/` (recall@5 95,4%, MRR 0,855, nDCG@5 0,838).
+- Linha de base da geração (2026-12-16, `2832fbd`, `gpt-oss-120b`): cobertura 85,9%, conteúdo 75,0%, recusa correta 94,1%, 2 falsos positivos em 34, 0 respostas com conteúdo proibido, 0 erros; US$ 0,000440 por consulta.
 - Artefatos de deploy na OCI e CI/CD.
 
 ### Ainda não executado
-- `scripts/avaliar_modelos.py` contra a Groq: falta a linha de base.
 - Build da imagem e deploy na OCI.
 
 ### Problemas e dívidas conhecidos
-1. O limiar de relevância foi calibrado com poucas perguntas. Precisa ser recalibrado com o conjunto de avaliação.
-2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais).
-3. O FAQ está indexado em PDF e em Markdown, o que duplica as fontes. O próprio inventário recomenda indexar só um.
+1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos`; baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
+2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total).
+3. ~~FAQ indexado em PDF e Markdown.~~ Resolvido com `.nexusignore` (fica o Markdown): nDCG@5 de 0,799 para 0,838 e top 5 duplicado de 24,2% para 0%.
 4. `/api/v1/metricas` e `/api/v1/curadoria` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
-5. Os arquivos de controle da raiz de `data/documents/` (`05_inventario_documental.csv`, `06_plano_coleta_organizacao.md`) também são indexados como categoria `geral`. Os contatos são intencionais; os outros dois podem gerar trechos pouco úteis.
+5. ~~Arquivos de controle indexados.~~ Resolvido com `.nexusignore`: "integração com o Google Drive?" caiu de score 5,78 para -0,14.
 6. `requirements.txt` está desatualizado em relação ao `pyproject.toml`.
 7. `src/agents/document_search.py` e `src/processing/storage.py` não fazem parte do fluxo principal.
 8. A versão da API (`0.2.0`) e a do pacote (`0.1.0`) divergem.
 9. As mensagens de commit são genéricas (`#`), então o histórico do Git não documenta a evolução.
 10. O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM perdem o `Diagnostico`, então seus tokens e custo não são registrados.
+11. `source_path` absoluto no índice e no manifesto: mover a pasta do projeto duplica os trechos na sincronização.
+12. A busca com histórico só roda quando a primeira falha: na troca de assunto (`mt-10`) ela traz o assunto antigo para o LLM; numa continuação ambígua (`mt-07`) a primeira passa com trechos errados.
+13. `07_contatos_areas.md` vira um trecho com a tabela inteira; "e-mail do comercial" e "contato de Produto" não o trazem para o top 5 (`fat-08`, `fat-10`).
+14. ~~Saída estruturada inválida vira 502.~~ O `gpt-oss-120b` devolveu o próprio JSON Schema em 3 de 64 casos (2026-12-15: `fat-03`, `mt-01`, `mt-04`) porque o LangChain usava a saída nativa sem `strict`. Corrigido com `strict=True` e, como segunda camada, tratando a saída inválida como falha de geração (nova tentativa, depois fallback `saida_invalida`). Confirmado em 2026-12-16 (`2832fbd`): 0 erros em 99 casos; `fat-03` e `mt-01` respondem certo e `mt-04` termina em fallback (`modelo_sem_resposta`, com a fonte certa no top 5), não mais em 502.
+15. Falsos positivos da geração (2 de 34): em `lim-08` o modelo afirma que "não há API pública", deduzindo das limitações do protótipo, e em `lim-10` responde sobre reembolso de despesas de viagem com a regra de reembolso do produto. Os dois têm respaldo numérico, então a validação determinística não os pega; o LLM-juiz (`--juiz`) é o candidato para medi-los.
 
 ### Próximas etapas sugeridas
-1. Resolver o bloqueio do `ormsgpack` no ambiente local (a API real depende dele) ou passar a usar WSL/Docker.
-2. Rodar `avaliar_modelos.py` com o modelo atual, ampliar `perguntas.jsonl` e recalibrar `NEXUS_MIN_RELEVANCE`.
-3. Decidir entre o PDF e o Markdown do FAQ e avaliar se o inventário e o plano de coleta devem sair do índice.
+1. Comparar `--limiar -6` com a linha de base da geração e rodar a primeira avaliação com `--juiz`.
+2. Tratar respostas com cálculo na validação numérica, sem afrouxar o controle de alucinação (dívida 2).
+3. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
 4. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
-5. Tratar respostas com cálculo na validação numérica, sem afrouxar o controle de alucinação.
-6. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.
+5. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.
 
 ## 12. Diretrizes para evolução
 

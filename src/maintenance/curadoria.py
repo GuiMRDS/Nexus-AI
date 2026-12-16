@@ -6,6 +6,9 @@ que estão de fato em `data/documents/` e sinaliza:
 - status de curadoria que não é "Aprovado" (ex.: rascunho);
 - arquivo modificado depois da última revisão (o índice pode não ter a versão oficial);
 - arquivo indexável sem registro no inventário, ou registro sem arquivo.
+
+Arquivos no `.nexusignore` ficam fora do índice: não contam como "sem inventário",
+mas continuam valendo para conferir se um registro do inventário tem arquivo.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from processing.extractors import SUPPORTED_EXTENSIONS
+from processing.store.indexing import arquivos_indexaveis
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DOCUMENTS_DIR = PROJECT_ROOT / "data" / "documents"
@@ -50,7 +54,7 @@ def _data_revisao(value: str) -> date | None:
     return None
 
 
-def _arquivos_indexaveis(root: Path) -> dict[str, Path]:
+def _arquivos_suportados(root: Path) -> dict[str, Path]:
     extensions = {str(extension).lower() for extension in SUPPORTED_EXTENSIONS}
     return {
         path.name: path
@@ -69,7 +73,8 @@ def relatorio_curadoria(
     root = Path(documents_dir or DEFAULT_DOCUMENTS_DIR)
     prazo = prazo_dias if prazo_dias is not None else get_prazo_revisao()
     hoje = hoje or date.today()
-    arquivos = _arquivos_indexaveis(root)
+    arquivos = _arquivos_suportados(root)
+    indexados = {path.name for path in arquivos_indexaveis(root)}
 
     inventario = root / INVENTORY_FILE
     try:
@@ -122,7 +127,7 @@ def relatorio_curadoria(
         if pendencia.motivos:
             pendencias.append(pendencia)
 
-    sem_inventario = sorted(nome for nome in arquivos if nome not in inventariados)
+    sem_inventario = sorted(nome for nome in indexados if nome not in inventariados)
 
     return {
         "gerado_em": hoje.isoformat(),

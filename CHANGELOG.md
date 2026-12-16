@@ -1,0 +1,53 @@
+# Changelog
+
+Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados/`.
+
+## Fase 1 — Custo e avaliação (2026-12-15)
+
+### Custo (PR #1)
+
+- Tokens de entrada e saída de cada chamada ao LLM (inclusive a nova tentativa) e
+  diagnóstico por etapa (`Diagnostico`), gravados no monitoramento com `custo_usd`.
+- Preço por modelo (`PRECOS_GROQ_USD_MTOK`, `NEXUS_PRECO_ENTRADA_USD_MTOK`,
+  `NEXUS_PRECO_SAIDA_USD_MTOK`) e bloco `custo` em `/api/v1/metricas`.
+- Orçamento diário (`NEXUS_ORCAMENTO_DIARIO_USD`): atingido o teto, a API responde o
+  fallback sem chamar o LLM.
+
+- Painel de qualidade com a seção "Custo do LLM": custo total, custo médio por consulta e
+  por resposta dada, tokens médios de entrada e saída e economia estimada dos fallbacks.
+
+### Avaliação
+
+- Conjunto de avaliação de 15 para 99 casos em 7 categorias, com `fontes_esperadas`,
+  `proibido` e `id`.
+- `scripts/avaliar.py`: métricas separadas de recuperação (recall@5, recall@20, MRR,
+  nDCG@5, curva do limiar), geração, alucinação (com LLM-juiz opcional e prompt
+  versionado) e operação (latência p50/p95 por etapa, tokens, custo). Relatórios em
+  `docs/resultados/` com data, commit, modelo e configuração.
+- A avaliação com o LLM roda só localmente; a chave da Groq não vai para o CI. Ao bater
+  no limite de requisições, o script para e `--retomar` roda só os casos que faltaram.
+- Linha de base da recuperação: recall@5 95,4%, recall@20 96,9%, MRR 0,853, nDCG@5 0,799.
+
+### Agente
+
+- Saída estruturada em modo strict (`ProviderStrategy(RespostaGerada, strict=True)`): o
+  `gpt-oss-120b` devolvia o próprio JSON Schema em 3 de 64 casos da primeira rodada, o
+  que virava 502. Uma saída fora do formato agora conta como falha da 1ª tentativa e,
+  se repetir, vira fallback (`saida_invalida`).
+
+### Índice
+
+- `data/documents/.nexusignore`: o PDF do FAQ, o inventário e o plano de coleta saem do
+  índice (dívidas 3 e 5). nDCG@5 0,799 → 0,838; top 5 com documento duplicado
+  24,2% → 0%; recall inalterado.
+- A curadoria não aponta como "sem inventário" os arquivos do `.nexusignore`.
+- `NEXUS_MIN_RELEVANCE` recalibrado com 99 casos e mantido em `-3.5` (joelho da curva).
+
+### Linha de base da geração (2026-12-16)
+
+- Primeira avaliação completa com o `openai/gpt-oss-120b` (`docs/resultados/2026-12-16_2832fbd.md`):
+  cobertura 85,9%, conteúdo 75,0%, recusa correta 94,1%, 2 falsos positivos em 34,
+  0 respostas com conteúdo proibido e 0 erros; rejeição na 1ª tentativa 5,1%; latência p50
+  8.107 ms; US$ 0,000440 por consulta.
+- Pontos fracos medidos: cálculo (cobertura 37,5%, dívida 2) e a tabela de contatos
+  (dívida 13). A saída em modo strict eliminou os 502 da rodada parcial.

@@ -39,7 +39,25 @@ class FakeAgent:
 
     def invoke(self, payload, config=None):
         self.mensagens.append(payload["messages"][0]["content"])
-        return {"structured_response": self.respostas.pop(0)}
+        resposta = self.respostas.pop(0)
+        if isinstance(resposta, Exception):
+            raise resposta
+        return {"structured_response": resposta}
+
+
+# Mesmos nomes das classes do LangChain, sem importá-lo (ver get_agent).
+class StructuredOutputError(Exception):
+    pass
+
+
+class StructuredOutputValidationError(StructuredOutputError):
+    pass
+
+
+def saida_com_schema():
+    return StructuredOutputValidationError(
+        "Failed to parse structured output for tool 'RespostaGerada'"
+    )
 
 
 @pytest.fixture
@@ -216,3 +234,39 @@ def test_historico_nao_e_usado_na_busca_quando_a_pergunta_basta(configurar, monk
     )
 
     assert retriever.consultas == ["Quanto custa o plano Pro?"]
+
+
+def test_saida_estruturada_invalida_e_gerada_de_novo(configurar):
+    fake_agent = configurar(
+        [passage("O plano Pro custa 79.90 por mês.", 5.0)],
+        saida_com_schema(),
+        RespostaGerada(resposta="Custa R$ 79,90.", encontrou_resposta=True, documentos_citados=[1]),
+    )
+
+    response = agent_module.executar_agente("Quanto custa o plano Pro?")
+
+    assert response.encontrou_resposta is True
+    assert response.diagnostico.chamadas_llm == 2
+    assert response.diagnostico.rejeitada_1a_tentativa is True
+    assert "formato" in fake_agent.mensagens[1]
+
+
+def test_saida_estruturada_invalida_duas_vezes_vira_fallback(configurar):
+    configurar(
+        [passage("O plano Pro custa 79.90 por mês.", 5.0)],
+        saida_com_schema(),
+        {"description": "Saída estruturada", "type": "object"},
+    )
+
+    response = agent_module.executar_agente("Quanto custa o plano Pro?")
+
+    assert response.encontrou_resposta is False
+    assert response.diagnostico.motivo_fallback == "saida_invalida"
+    assert response.diagnostico.chamadas_llm == 2
+
+
+def test_outros_erros_do_llm_continuam_subindo(configurar):
+    configurar([passage("Trecho.", 5.0)], TimeoutError("groq fora do ar"))
+
+    with pytest.raises(TimeoutError):
+        agent_module.executar_agente("Quanto custa o plano Pro?")

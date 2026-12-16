@@ -36,3 +36,16 @@ def test_reindexar_arquivo_alterado_remove_trechos_antigos(tmp_path):
     assert any("1 dia útil" in texto for texto in textos)
     assert not any("3 dias úteis" in texto for texto in textos)
     assert all(item["metadata"]["category"] == "suporte" for item in collection.items.values())
+
+
+def test_arquivos_indexaveis_respeita_nexusignore(tmp_path):
+    from processing.store.indexing import arquivos_indexaveis
+
+    (tmp_path / "suporte").mkdir()
+    for nome in ("suporte/faq.md", "suporte/faq.pdf", "05_inventario.csv", "leia.xyz"):
+        (tmp_path / nome).write_text("x", encoding="utf-8")
+    (tmp_path / ".nexusignore").write_text("*.pdf\n05_*\n", encoding="utf-8")
+
+    nomes = [p.relative_to(tmp_path).as_posix() for p in arquivos_indexaveis(tmp_path)]
+
+    assert nomes == ["suporte/faq.md"]

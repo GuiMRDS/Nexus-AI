@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from processing.retrieval import RetrievedPassage
 
@@ -13,8 +14,20 @@ _DOCUMENT_REF = re.compile(r"\[?\bdocumentos?\s+\d+(?:\s*(?:,|e)\s*\d+)*\]?", re
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
 
+def _schema_estrito(schema: dict[str, Any]) -> None:
+    """Ajusta o JSON Schema ao modo strict da Groq: todos os campos obrigatórios,
+    sem `default`. O `additionalProperties: false` vem de `extra="forbid"`."""
+    schema["required"] = list(schema["properties"])
+    for campo in schema["properties"].values():
+        campo.pop("default", None)
+
+
+# Enviada com strict=True (ver get_agent): sem isso o modelo às vezes devolve o
+# próprio schema em vez do objeto. A docstring vira a descrição do schema no prompt.
 class RespostaGerada(BaseModel):
     """Saída estruturada pedida ao LLM, antes da validação."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_schema_estrito)
 
     resposta: str = Field(
         description="Resposta direta à pergunta, usando somente os trechos fornecidos."

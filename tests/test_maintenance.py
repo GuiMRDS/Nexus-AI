@@ -107,3 +107,19 @@ def test_conjunto_de_avaliacao_do_projeto_e_valido():
     assert any(not caso.deve_responder for caso in casos)
     assert any(caso.historico for caso in casos)
     assert all(isinstance(turno, Turno) for caso in casos for turno in caso.historico)
+
+
+def test_curadoria_ignora_arquivos_fora_do_indice(tmp_path):
+    (tmp_path / "05_inventario_documental.csv").write_text(INVENTARIO, encoding="utf-8")
+    (tmp_path / ".nexusignore").write_text(
+        "05_inventario_documental.csv\nplano.md\nfaq.md\n", encoding="utf-8"
+    )
+    _arquivo(tmp_path / "plano.md", "# Plano", date(2026, 10, 1))
+    _arquivo(tmp_path / "faq.md", "# FAQ", date(2025, 12, 1))
+
+    relatorio = relatorio_curadoria(tmp_path, prazo_dias=90, hoje=date(2026, 10, 28))
+
+    assert relatorio["arquivos_sem_inventario"] == []
+    motivos = {p["documento"]: " | ".join(p["motivos"]) for p in relatorio["pendencias"]}
+    # faq.md está fora do índice, mas existe: não vira "arquivo ausente".
+    assert "faq.md não está em data/documents" not in motivos["DOC-002"]

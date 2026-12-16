@@ -106,7 +106,20 @@
       ? iso.slice(0, 10).split("-").reverse().join("/")
       : iso || "";
   const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
-  const secs = (ms) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+  /** Uma casa decimal com vírgula (padrão pt-BR), como nos demais números do painel. */
+  const dec1 = (v) =>
+    v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const secs = (ms) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${dec1(ms / 1000)} s`);
+  /** Valores em dólar: centavos a partir de US$ 1; abaixo disso, 2 algarismos significativos. */
+  const usd = (v) =>
+    v == null
+      ? "—"
+      : v === 0
+        ? "0"
+        : v >= 1
+          ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          : v.toLocaleString("pt-BR", { maximumSignificantDigits: 2 });
+  const int = (v) => (v == null ? "—" : Math.round(v).toLocaleString("pt-BR"));
   const icon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
 
   /** Markdown mínimo: parágrafos, listas, **negrito**, `código` e e-mails clicáveis. */
@@ -565,12 +578,14 @@
         ${kpi(m.total_perguntas, "", "Perguntas recebidas", `${m.erros} com erro`)}
         ${kpi(m.taxa_sem_resposta == null ? "—" : Math.round(m.taxa_sem_resposta * 100), m.taxa_sem_resposta == null ? "" : "%", "Sem resposta na base", `${m.sem_resposta} perguntas`, gapAlert)}
         ${kpi(fb.taxa_negativa == null ? "—" : Math.round(fb.taxa_negativa * 100), fb.taxa_negativa == null ? "" : "%", "Feedback negativo", `${fb.positivo} positivos · ${fb.negativo} negativos`, negAlert)}
-        ${kpi(lat == null ? "—" : (lat / 1000).toFixed(1), lat == null ? "" : "s", "Tempo médio de resposta", `p95 ${secs(m.latencia_p95_ms)}`)}
+        ${kpi(lat == null ? "—" : dec1(lat / 1000), lat == null ? "" : "s", "Tempo médio de resposta", `p95 ${secs(m.latencia_p95_ms)}`)}
       </div></section>`;
 
-    html += `<section class="p-section"><h3>02 // Volume diário</h3>${barsHtml(m)}</section>`;
+    html += custoHtml(m.custo, kpi);
 
-    html += `<section class="p-section"><h3>03 // Lacunas na base</h3>
+    html += `<section class="p-section"><h3>03 // Volume diário</h3>${barsHtml(m)}</section>`;
+
+    html += `<section class="p-section"><h3>04 // Lacunas na base</h3>
       <p class="hint">Perguntas recorrentes sem resposta podem indicar um documento que falta.</p>
       ${
         m.perguntas_sem_resposta.length
@@ -584,7 +599,7 @@
       }
     </section>`;
 
-    html += `<section class="p-section"><h3>04 // Respostas mal avaliadas</h3>
+    html += `<section class="p-section"><h3>05 // Respostas mal avaliadas</h3>
       <p class="hint">Indicam ajustes no prompt, na recuperação ou no conteúdo dos documentos.</p>
       ${
         m.respostas_mal_avaliadas.length
@@ -603,7 +618,7 @@
     if (c) {
       const groups = {};
       for (const p of c.pendencias) (groups[p.responsavel] ||= []).push(p);
-      html += `<section class="p-section"><h3>05 // Curadoria de conteúdo</h3>
+      html += `<section class="p-section"><h3>06 // Curadoria de conteúdo</h3>
         <p class="hint">Revisão a cada ${c.prazo_dias} dias pelo responsável de cada área. ${c.documentos_inventariados} documentos no inventário.</p>
         ${
           c.pendencias.length || c.arquivos_sem_inventario.length
@@ -632,13 +647,33 @@
       </section>`;
     }
 
-    html += `<section class="p-section"><h3>06 // Rotinas de manutenção</h3>
+    html += `<section class="p-section"><h3>07 // Rotinas de manutenção</h3>
       <ol class="rows">
         <li><span class="count">${icon("i-refresh")}</span><div><div class="q">Sincronizar documentos</div><div class="meta">uv run python scripts/sync_documents.py</div></div></li>
         <li><span class="count">${icon("i-doc")}</span><div><div class="q">Relatório de curadoria</div><div class="meta">uv run python scripts/curadoria.py</div></div></li>
+        <li><span class="count">${icon("i-chart")}</span><div><div class="q">Avaliar o agente</div><div class="meta">uv run --extra avaliacao python scripts/avaliar.py</div></div></li>
         <li><span class="count">${icon("i-chart")}</span><div><div class="q">Avaliar modelo candidato</div><div class="meta">uv run python scripts/avaliar_modelos.py --modelos &lt;atual&gt; &lt;candidato&gt;</div></div></li>
       </ol></section>`;
     return html;
+  }
+
+  /** Custo e tokens do LLM (bloco `custo` de /api/v1/metricas). */
+  function custoHtml(k, kpi) {
+    if (!k || !k.consultas_medidas) {
+      return `<section class="p-section"><h3>02 // Custo do LLM</h3>
+        <p class="empty-ok"><b>Sem consultas medidas</b> no período.</p></section>`;
+    }
+    const bloqueadas = k.bloqueadas_por_orcamento
+      ? ` · ${k.bloqueadas_por_orcamento} bloqueadas pelo orçamento`
+      : "";
+    return `<section class="p-section"><h3>02 // Custo do LLM</h3>
+      <p class="hint">Valores em US$, calculados a partir dos tokens de cada chamada. A economia estima o que custariam as consultas que caíram no fallback sem chamar o LLM.</p>
+      <div class="kpis">
+        ${kpi(usd(k.total_usd), "", "Custo total (US$)", `${k.chamadas_llm} chamadas em ${k.consultas_com_llm} consultas`)}
+        ${kpi(usd(k.medio_por_consulta_usd), "", "Custo médio por consulta (US$)", `por resposta dada: ${usd(k.por_consulta_respondida_usd)}`)}
+        ${kpi(int(k.tokens_medios_entrada), "tok", "Tokens de entrada (média)", `saída: ${int(k.tokens_medios_saida)} tok · consultas com LLM`)}
+        ${kpi(usd(k.economia_estimada_usd), "", "Economia estimada (US$)", `${k.consultas_sem_llm} consultas sem LLM${bloqueadas}`)}
+      </div></section>`;
   }
 
   function barsHtml(m) {

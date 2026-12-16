@@ -113,3 +113,20 @@ def test_outra_pasta_no_mesmo_manifesto_nao_e_removida(ambiente, tmp_path):
     assert resumo["removed"] == []
     assert store.removidos == []
     assert sync()["unchanged"] == 2
+
+
+def test_arquivo_no_nexusignore_nao_e_indexado_e_sai_do_indice(ambiente):
+    docs, store, indexer, sync = ambiente
+    (docs / "suporte" / "faq.pdf").write_bytes(b"%PDF")
+    sync()
+    assert ("faq.pdf", "suporte") in indexer.chamadas
+
+    (docs / ".nexusignore").write_text(
+        "# cópia em PDF do FAQ\nsuporte/faq.pdf\ncontatos.md\n", encoding="utf-8"
+    )
+    resumo = sync()
+
+    removidos = {Path(p).name for p in resumo["removed"]}
+    assert removidos == {"faq.pdf", "contatos.md"}
+    assert {Path(p).name for p in store.removidos} == removidos
+    assert resumo["unchanged"] == 1  # faq.md continua indexado
