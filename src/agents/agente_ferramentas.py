@@ -131,6 +131,16 @@ def _status(exc: Exception) -> int | None:
     return status if isinstance(status, int) else None
 
 
+def espera_sugerida(exc: Exception) -> float | None:
+    """Segundos do cabeçalho `retry-after` (a Groq manda no 429 de tokens por minuto)."""
+    cabecalhos = getattr(getattr(exc, "response", None), "headers", None) or {}
+    try:
+        valor = float(cabecalhos.get("retry-after"))
+    except (TypeError, ValueError):
+        return None
+    return valor if valor >= 0 else None
+
+
 def erro_transitorio(exc: Exception) -> bool:
     """429, 5xx, timeout ou falha de conexão: vale tentar de novo."""
     status = _status(exc)
@@ -150,7 +160,8 @@ def chamar_com_retentativas(
     agora: Callable[[], float] | None = None,
     ao_tentar_de_novo: Callable[[int, Exception], None] | None = None,
 ) -> Any:
-    """Chama `chamada`; em erro transitório, espera base · 2^n (com até 25% de jitter).
+    """Chama `chamada`; em erro transitório, espera base · 2^n (com até 25% de jitter),
+    ou o `retry-after` da resposta, se for maior.
 
     Não passa do `prazo` (relógio de `agora`): se a espera estourar o prazo, o erro sobe.
     """
@@ -163,6 +174,7 @@ def chamar_com_retentativas(
             if not erro_transitorio(exc) or tentativa == tentativas - 1:
                 raise
             espera = base_s * 2**tentativa * (1 + random.random() * 0.25)
+            espera = max(espera, espera_sugerida(exc) or 0.0)
             if prazo is not None and agora() + espera > prazo:
                 raise
             if ao_tentar_de_novo:

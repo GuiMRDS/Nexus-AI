@@ -268,6 +268,39 @@ class APITimeoutError(Exception):
     pass
 
 
+class Resposta429:
+    def __init__(self):
+        self.status_code = 429
+        self.headers = {"retry-after": "16"}
+
+
+class RateLimitError(Exception):
+    def __init__(self):
+        super().__init__("429 tokens por minuto")
+        self.response = Resposta429()
+
+
+def test_respeita_retry_after_dentro_do_prazo():
+    esperas = []
+    erros = [RateLimitError()]
+
+    def chamada_falha():
+        if erros:
+            raise erros.pop(0)
+        return "ok"
+
+    assert chamar_com_retentativas(chamada_falha, dormir=esperas.append) == "ok"
+    assert esperas == [16.0]
+
+    with pytest.raises(RateLimitError):
+        chamar_com_retentativas(
+            lambda: (_ for _ in ()).throw(RateLimitError()),
+            dormir=esperas.append,
+            prazo=10.0,
+            agora=lambda: 0.0,
+        )
+
+
 def test_erros_transitorios():
     assert erro_transitorio(ErroHTTP(429))
     assert erro_transitorio(ErroHTTP(503))
