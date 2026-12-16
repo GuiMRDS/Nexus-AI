@@ -46,3 +46,28 @@ def test_ablacao_mede_recall_e_tokens_por_configuracao():
     assert com["custo_contexto_usd_1000"] == round(com["tokens_contexto"] / 1000, 4)
     assert com["latencia_total_p95_ms"] == 12.0
     assert sem["latencia_total_p95_ms"] == 2.0
+
+
+def test_recalibrar_limiar_mantem_recall_e_maximiza_precisao():
+    from maintenance.avaliacao import ResultadoRecuperacao
+    from maintenance.experimentos import recalibrar_limiar
+
+    def r(score, deve):
+        return ResultadoRecuperacao(
+            id="x",
+            categoria="c",
+            pergunta="p",
+            deve_responder=deve,
+            consulta="p",
+            score_decisao=score,
+            passou_limiar=False,
+            tem_fontes_esperadas=False,
+        )
+
+    resultados = [r(5.0, True), r(4.0, True), r(1.0, True), r(3.0, False), r(-2.0, False)]
+
+    ponto = recalibrar_limiar(resultados, recall_minimo=1.0)
+    assert ponto["limiar"] == 1.0  # o maior limiar que ainda deixa passar os 3 que devem
+    assert ponto["precisao"] == 0.75
+
+    assert recalibrar_limiar(resultados, recall_minimo=2 / 3)["limiar"] == 4.0

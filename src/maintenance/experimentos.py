@@ -263,3 +263,24 @@ def salvar_experimento(
     titulo, _, corpo = markdown.partition("\n")
     md_path.write_text(f"{titulo}\n\n{cabecalho}{corpo.lstrip()}\n", encoding="utf-8")
     return [json_path, md_path]
+
+
+def recalibrar_limiar(
+    resultados: list[ResultadoRecuperacao], recall_minimo: float
+) -> dict[str, Any] | None:
+    """Limiar com a maior precisão entre os que mantêm o recall do gate >= `recall_minimo`.
+
+    Os candidatos são os próprios scores observados (o recall só muda neles). Usado
+    quando o reranker muda e a escala dos logits deixa de ser a mesma (docs/adr/0004).
+    """
+    from maintenance.avaliacao import curva_limiar
+
+    scores = sorted({r.score_decisao for r in resultados if r.score_decisao is not None})
+    validos = [
+        p
+        for p in curva_limiar(resultados, scores)
+        if p["recall"] is not None and p["recall"] >= recall_minimo and p["precisao"] is not None
+    ]
+    if not validos:
+        return None
+    return max(validos, key=lambda p: (p["precisao"], p["recall"], p["limiar"]))
