@@ -47,6 +47,8 @@ def index_document(
     category: str | None = None,
     responsible: str | None = None,
     enable_ocr: bool = True,
+    max_chars: int = 1000,
+    overlap_chars: int = 100,
 ) -> int:
     """Processa e indexa um documento e retorna a quantidade de chunks."""
     file_path = Path(path).expanduser().resolve()
@@ -61,6 +63,8 @@ def index_document(
         category=category or "geral",
         responsible=responsible,
         enable_ocr=enable_ocr,
+        max_chars=max_chars,
+        overlap_chars=overlap_chars,
     )
 
     for index, chunk in enumerate(chunks):

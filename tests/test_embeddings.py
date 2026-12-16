@@ -42,3 +42,28 @@ def test_encode_query_rejects_empty_text():
         assert "vazia" in str(exc)
     else:
         raise AssertionError("Era esperado ValueError para uma consulta vazia.")
+
+
+class ModeloQueGuarda(FakeModel):
+    def __init__(self):
+        self.recebidos = []
+
+    def encode(self, texts, **kwargs):
+        self.recebidos.extend(texts)
+        return super().encode(texts, **kwargs)
+
+
+def test_e5_recebe_prefixos_de_consulta_e_de_documento():
+    modelo = ModeloQueGuarda()
+    service = EmbeddingService("intfloat/multilingual-e5-small", model=modelo)
+
+    service.encode_documents(["Pro custa R$ 79,90"])
+    service.encode_query("Quanto custa o Pro?")
+
+    assert modelo.recebidos == ["passage: Pro custa R$ 79,90", "query: Quanto custa o Pro?"]
+
+
+def test_modelo_sem_prefixo_recebe_o_texto_original():
+    modelo = ModeloQueGuarda()
+    EmbeddingService(model=modelo).encode_query("Quanto custa o Pro?")
+    assert modelo.recebidos == ["Quanto custa o Pro?"]

@@ -49,3 +49,23 @@ def test_arquivos_indexaveis_respeita_nexusignore(tmp_path):
     nomes = [p.relative_to(tmp_path).as_posix() for p in arquivos_indexaveis(tmp_path)]
 
     assert nomes == ["suporte/faq.md"]
+
+
+def test_index_document_repassa_o_tamanho_do_chunk(tmp_path):
+    document = tmp_path / "longo.md"
+    document.write_text("# Seção\n\n" + "Uma frase qualquer de teste. " * 100, encoding="utf-8")
+
+    def indexar(max_chars):
+        collection = FakeCollection()
+        store = VectorStore(embedding_service=FakeEmbeddingService(), collection=collection)
+        index_document(
+            document,
+            vector_store=store,
+            enable_ocr=False,
+            max_chars=max_chars,
+            overlap_chars=max_chars // 10,
+        )
+        return [item["document"] for item in collection.items.values()]
+
+    assert len(indexar(500)) > len(indexar(1500))
+    assert max(len(t) for t in indexar(500)) <= 500

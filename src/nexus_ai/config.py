@@ -151,3 +151,12 @@ def get_orcamento_diario_usd() -> float | None:
     """
     value = _float_opcional("NEXUS_ORCAMENTO_DIARIO_USD")
     return value if value and value > 0 else None
+
+
+def get_busca_hibrida() -> bool:
+    """Liga a busca híbrida (vetorial + BM25 com RRF) em NEXUS_BUSCA_HIBRIDA.
+
+    Aceita 1/true/sim/on (sem caixa). Desligada por padrão: só vira padrão se
+    melhorar o recall@5 sem piorar a latência p95 em mais de 20% (docs/ml.md).
+    """
+    return os.getenv("NEXUS_BUSCA_HIBRIDA", "").strip().casefold() in {"1", "true", "sim", "on"}

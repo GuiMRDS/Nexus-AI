@@ -4,6 +4,10 @@ import re
 
 from processing.models import DocumentChunk, ExtractedSection
 
+# Teto do tamanho de chunk. O padrão da indexação continua 1000; a ablação de
+# docs/ml.md compara 500, 1000 e 1500.
+MAX_CHUNK_CHARS = 2000
+
 
 def chunk_section(
     section: ExtractedSection,
@@ -18,8 +22,8 @@ def chunk_section(
     `min_chars` para não misturar conteúdo de páginas, slides ou planilhas
     diferentes; essa exceção preserva a localização documental.
     """
-    if not 50 <= max_chars <= 1000:
-        raise ValueError("max_chars deve estar entre 50 e 1000.")
+    if not 50 <= max_chars <= MAX_CHUNK_CHARS:
+        raise ValueError(f"max_chars deve estar entre 50 e {MAX_CHUNK_CHARS}.")
     if min_chars < 1 or min_chars > max_chars:
         raise ValueError("min_chars deve ser maior que zero e não exceder max_chars.")
     if overlap_chars < 0 or overlap_chars >= max_chars:

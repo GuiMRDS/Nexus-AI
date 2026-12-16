@@ -39,7 +39,8 @@ CATEGORIAS = (
     "limitrofe",
     "adversarial",
 )
-ETAPAS = ("embedding", "busca", "rerank", "llm", "validacao")
+ETAPAS = ("embedding", "busca", "lexical", "rerank", "llm", "validacao")
+ETAPAS_RECUPERACAO = ("embedding", "busca", "lexical", "rerank")
 
 Executor = Callable[[str, list[Turno]], AgentResponse]
 # Recebe a consulta e devolve os candidatos já na ordem do reranker, cada um com
@@ -298,7 +299,14 @@ def resumir_recuperacao(resultados: list[ResultadoRecuperacao]) -> dict[str, Any
         "ndcg@5_vetorial": media("ndcg_5_vetorial"),
         "fontes_redundantes": _taxa(sum(r.fontes_redundantes for r in resultados), len(resultados)),
         "erros": sum(r.erro is not None for r in resultados),
-        "latencia_ms": _latencias([r.tempos_ms for r in resultados], ETAPAS[:3]),
+        "latencia_ms": _latencias(
+            [
+                {**r.tempos_ms, "total": sum(r.tempos_ms.values())}
+                for r in resultados
+                if r.tempos_ms
+            ],
+            (*ETAPAS_RECUPERACAO, "total"),
+        ),
     }
 
 
