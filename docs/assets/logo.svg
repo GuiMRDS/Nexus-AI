@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" width="360" height="96" role="img" aria-label="Nexus-AI">
+  <rect x="0" y="0" width="96" height="96" rx="18" fill="#121212"/>
+  <path d="M27 69V27l42 42V27" stroke="#ccff00" stroke-width="9" stroke-linecap="square" fill="none"/>
+  <text x="116" y="58" font-family="Syncopate, 'Arial Black', Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="2" fill="#7a7a7a">NEXUS<tspan fill="#9bc400">·AI</tspan></text>
+  <text x="118" y="80" font-family="'JetBrains Mono', Consolas, monospace" font-size="12" letter-spacing="1.5" fill="#7a7a7a">RAG QUE NÃO INVENTA PREÇO</text>
+</svg>

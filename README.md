@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.svg" alt="Nexus-AI" width="360"></p>
+
 # Nexus-AI
 
 Assistente de IA que responde perguntas sobre uma base de documentos usando **RAG** (*Retrieval-Augmented Generation*). Ele só responde com base nos documentos indexados, sempre cita as fontes e, quando não encontra a informação, diz isso e indica a área responsável.
