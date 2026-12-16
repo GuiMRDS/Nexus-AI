@@ -307,15 +307,15 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Sincronização incremental (script ou thread), relatório de qualidade e avaliação de modelos.
 - Rastreamento de tokens e custo por consulta, orçamento diário (fase 1.1).
 - Avaliação por etapa com 99 casos; linha de base da recuperação e calibração do limiar em `docs/resultados/` (recall@5 95,4%, MRR 0,855, nDCG@5 0,838).
+- Linha de base da geração (2026-12-16, `2832fbd`, `gpt-oss-120b`): cobertura 85,9%, conteúdo 75,0%, recusa correta 94,1%, 2 falsos positivos em 34, 0 respostas com conteúdo proibido, 0 erros; US$ 0,000440 por consulta.
 - Artefatos de deploy na OCI e CI/CD.
 
 ### Ainda não executado
-- Avaliação da geração contra a Groq (`avaliar.py` sem `--sem-llm`, local): falta a linha de base de cobertura, alucinação, tokens e custo.
 - Build da imagem e deploy na OCI.
 
 ### Problemas e dívidas conhecidos
-1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Resta confirmar com a avaliação da geração.
-2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais).
+1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos`; baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
+2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total).
 3. ~~FAQ indexado em PDF e Markdown.~~ Resolvido com `.nexusignore` (fica o Markdown): nDCG@5 de 0,799 para 0,838 e top 5 duplicado de 24,2% para 0%.
 4. `/api/v1/metricas` e `/api/v1/curadoria` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
 5. ~~Arquivos de controle indexados.~~ Resolvido com `.nexusignore`: "integração com o Google Drive?" caiu de score 5,78 para -0,14.
@@ -327,15 +327,15 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 11. `source_path` absoluto no índice e no manifesto: mover a pasta do projeto duplica os trechos na sincronização.
 12. A busca com histórico só roda quando a primeira falha: na troca de assunto (`mt-10`) ela traz o assunto antigo para o LLM; numa continuação ambígua (`mt-07`) a primeira passa com trechos errados.
 13. `07_contatos_areas.md` vira um trecho com a tabela inteira; "e-mail do comercial" e "contato de Produto" não o trazem para o top 5 (`fat-08`, `fat-10`).
-14. ~~Saída estruturada inválida vira 502.~~ O `gpt-oss-120b` devolveu o próprio JSON Schema em 3 de 64 casos (2026-12-15: `fat-03`, `mt-01`, `mt-04`) porque o LangChain usava a saída nativa sem `strict`. Corrigido com `strict=True` e, como segunda camada, tratando a saída inválida como falha de geração (nova tentativa, depois fallback `saida_invalida`). Falta confirmar na próxima avaliação completa que os 3 casos deixam de falhar.
+14. ~~Saída estruturada inválida vira 502.~~ O `gpt-oss-120b` devolveu o próprio JSON Schema em 3 de 64 casos (2026-12-15: `fat-03`, `mt-01`, `mt-04`) porque o LangChain usava a saída nativa sem `strict`. Corrigido com `strict=True` e, como segunda camada, tratando a saída inválida como falha de geração (nova tentativa, depois fallback `saida_invalida`). Confirmado em 2026-12-16 (`2832fbd`): 0 erros em 99 casos; `fat-03` e `mt-01` respondem certo e `mt-04` termina em fallback (`modelo_sem_resposta`, com a fonte certa no top 5), não mais em 502.
+15. Falsos positivos da geração (2 de 34): em `lim-08` o modelo afirma que "não há API pública", deduzindo das limitações do protótipo, e em `lim-10` responde sobre reembolso de despesas de viagem com a regra de reembolso do produto. Os dois têm respaldo numérico, então a validação determinística não os pega; o LLM-juiz (`--juiz`) é o candidato para medi-los.
 
 ### Próximas etapas sugeridas
-1. Resolver o bloqueio do `ormsgpack` no ambiente local (a API real depende dele) ou passar a usar WSL/Docker.
-2. Rodar `avaliar.py` localmente e commitar o relatório como linha de base da geração; depois, comparar `--limiar -6`.
+1. Comparar `--limiar -6` com a linha de base da geração e rodar a primeira avaliação com `--juiz`.
+2. Tratar respostas com cálculo na validação numérica, sem afrouxar o controle de alucinação (dívida 2).
 3. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
 4. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
-5. Tratar respostas com cálculo na validação numérica, sem afrouxar o controle de alucinação.
-6. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.
+5. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.
 
 ## 12. Diretrizes para evolução
 

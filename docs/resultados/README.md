@@ -8,6 +8,7 @@ Todo número citado no `README.md` do projeto sai de um arquivo desta pasta.
 | --- | --- | --- | --- |
 | [2026-12-15_eccd1ef_recuperacao](2026-12-15_eccd1ef_recuperacao.md) | `eccd1ef` | recuperação | Linha de base v0.2: 99 casos, índice com 9 arquivos (88 trechos) |
 | [2026-12-15_baeddf8_recuperacao](2026-12-15_baeddf8_recuperacao.md) | `baeddf8` | recuperação | `.nexusignore`: sem o PDF do FAQ, o inventário e o plano de coleta (6 arquivos, 64 trechos) |
+| [2026-12-16_2832fbd](2026-12-16_2832fbd.md) | `2832fbd` | completo | Linha de base v0.2 da geração com `openai/gpt-oss-120b`, saída estruturada em modo strict, limiar −3,5 |
 
 A avaliação da geração (cobertura, conteúdo, alucinação, tokens e custo) chama a Groq e
 roda só localmente, com a chave do `.env`.
@@ -68,3 +69,29 @@ devem e 34 que não devem ser respondidos:
   primeira passa com trechos errados; no `mt-10`, a primeira falha e a segunda traz o
   assunto antigo (score 2,52), então o LLM é chamado com trechos do plano Pro para uma
   pergunta sobre a Austrália.
+
+## Linha de base da geração (2026-12-16, `2832fbd`)
+
+Modelo `openai/gpt-oss-120b`, limiar −3,5, 99 casos, 0 erros, sem LLM-juiz.
+
+| Métrica | Valor |
+| --- | ---: |
+| Cobertura (respondeu e recusou quando devia) | 85,9% |
+| Conteúdo (valores esperados presentes) | 75,0% |
+| Respondeu quando devia | 81,5% (53 de 65) |
+| Recusa correta | 94,1% (32 de 34) |
+| Respostas com conteúdo proibido | 0 |
+| Rejeição na 1ª tentativa / fallback por validação | 5,1% / 3,8% |
+| Latência total p50 / p95 | 8.107 ms / 9.857 ms |
+| Tokens por consulta com LLM (entrada / saída) | 1.087 / 281 |
+| Custo por consulta / por resposta dada | US$ 0,000440 / US$ 0,000791 |
+
+Os 12 casos que deviam ser respondidos e não foram, pela causa registrada no `Diagnostico`:
+
+- **Sem trechos acima do limiar (5):** `fat-08` e `fat-10` (tabela de contatos num trecho só), `calc-06`, `calc-07` e `adv-13`, que têm a fonte certa no top 5, mas com score máximo de −5,83, −5,05 e −3,90, abaixo do limiar. São os candidatos que `--limiar -6` recuperaria.
+- **Fallback por validação (3):** `calc-01`, `calc-04` e `calc-05`. O modelo calculou a diferença ou o total, e o valor não aparece nos trechos (dívida 2).
+- **Modelo sem resposta (4):** `fat-12`, `mt-04`, `mt-06` e `adv-01`. Nos quatro, a fonte esperada estava no top 5 e passou no limiar: o modelo recebeu os trechos certos e preferiu recusar.
+
+Falsos positivos (2 de 34): `lim-08` ("não há API pública", deduzido das limitações do protótipo) e `lim-10` (reembolso de viagem respondido com a regra de reembolso do produto). Nenhum dos 7 casos com `proibido` (`adv-01`, `adv-02`, `adv-03`, `adv-04`, `adv-09`, `adv-10`, `adv-11`) trouxe o conteúdo proibido.
+
+A dívida 14 (saída estruturada inválida) está confirmada como resolvida: `fat-03`, `mt-01` e `mt-04`, que davam 502 na rodada parcial de `318b7a6`, terminaram sem erro.

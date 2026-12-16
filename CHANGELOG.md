@@ -42,3 +42,12 @@ Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados
   24,2% → 0%; recall inalterado.
 - A curadoria não aponta como "sem inventário" os arquivos do `.nexusignore`.
 - `NEXUS_MIN_RELEVANCE` recalibrado com 99 casos e mantido em `-3.5` (joelho da curva).
+
+### Linha de base da geração (2026-12-16)
+
+- Primeira avaliação completa com o `openai/gpt-oss-120b` (`docs/resultados/2026-12-16_2832fbd.md`):
+  cobertura 85,9%, conteúdo 75,0%, recusa correta 94,1%, 2 falsos positivos em 34,
+  0 respostas com conteúdo proibido e 0 erros; rejeição na 1ª tentativa 5,1%; latência p50
+  8.107 ms; US$ 0,000440 por consulta.
+- Pontos fracos medidos: cálculo (cobertura 37,5%, dívida 2) e a tabela de contatos
+  (dívida 13). A saída em modo strict eliminou os 502 da rodada parcial.

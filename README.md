@@ -224,6 +224,14 @@ Os relatórios ficam em [`docs/resultados/`](docs/resultados/), com data, commit
 
 Tirar do índice o PDF duplicado do FAQ e os arquivos de controle subiu o nDCG@5 de 0,799 para 0,838 e zerou os top 5 com o mesmo documento em dois formatos (eram 24,2%), sem perder recall. A curva do limiar confirmou `-3.5`; a justificativa está em [`docs/resultados/README.md`](docs/resultados/README.md).
 
+Linha de base da geração com o `openai/gpt-oss-120b` ([relatório](docs/resultados/2026-12-16_2832fbd.md), 99 casos, 0 erros):
+
+| Cobertura | Conteúdo | Respondeu quando devia | Recusa correta | Falsos positivos | Conteúdo proibido | Rejeição 1ª tentativa | Fallback por validação |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 85,9% | 75,0% | 81,5% | 94,1% | 2 de 34 | 0 | 5,1% | 3,8% |
+
+Operação na mesma rodada: latência total p50 8.107 ms e p95 9.857 ms (LLM p50 7.035 ms, rerank 1.141 ms); 1.087 tokens de entrada e 281 de saída por consulta que chamou o LLM; US$ 0,000440 por consulta e US$ 0,000791 por resposta dada (US$ 0,043513 nos 99 casos). As piores categorias apontam as próximas melhorias: cálculo (cobertura 37,5%, porque a validação numérica rejeita valores calculados) e as falhas de recuperação do arquivo de contatos. A análise caso a caso está em [`docs/resultados/README.md`](docs/resultados/README.md).
+
 A avaliação da geração chama a Groq e roda só localmente, com a `GROQ_API_KEY` do `.env` (`uv run --extra avaliacao python scripts/avaliar.py`). O CI não recebe a chave e os testes continuam sem rede.
 
 No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por dia, e uma rodada completa (até 2 chamadas por caso, mais o juiz) pode passar disso. Ao receber um 429, o script para de chamar o LLM e marca os casos restantes como não executados; `--retomar <relatório>.json` reaproveita os casos sem erro (mesmo commit, modelo e conjunto) e roda só os demais. Relatórios com erro não vão para `docs/resultados/`.
