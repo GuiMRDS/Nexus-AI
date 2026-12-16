@@ -102,7 +102,7 @@ Arquivos envolvidos: `processing/pipeline.py`, `store/indexing.py` e `store/sync
    - O Markdown é convertido em texto legível.
 5. **Chunking** (`chunking.py`):
    - Seções consecutivas com a mesma localização e o mesmo título são agrupadas, mas nunca cruzam página, slide ou aba.
-   - Cortes de até 1000 caracteres (limite estrito), com 100 de sobreposição, preferindo quebras de parágrafo e de frase.
+   - Cortes de até 500 caracteres (limite estrito), com 50 de sobreposição, preferindo quebras de parágrafo e de frase. O tamanho saiu da ablação da fase 2 (ADR 0001); o teto aceito é 2000.
    - Metadados com `None` são removidos, porque o Chroma não os aceita.
 6. **Metadados por chunk:**
    - origem: `source_file`, `source_path`, `file_type`, `category`;

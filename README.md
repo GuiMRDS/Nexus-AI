@@ -42,7 +42,7 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
  números de página, Markdown)                               │
         │                                                   ▼
         ▼                                   score ≥ NEXUS_MIN_RELEVANCE? ── não ─▶ fallback
- chunks (≤ 1000 caracteres, 100 de                          │ sim                 (contatos)
+ chunks (≤ 500 caracteres, 50 de                            │ sim                 (contatos)
  sobreposição, sem cruzar páginas)                          ▼
         │                                    LLM na Groq (saída estruturada)
         ▼                                                   │

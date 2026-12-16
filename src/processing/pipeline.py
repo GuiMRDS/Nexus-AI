@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from processing.chunking import create_chunks
+from processing.chunking import CHUNK_CHARS, CHUNK_OVERLAP_CHARS, create_chunks
 from processing.cleaning import clean_text, remove_repeated_edge_lines
 from processing.extractors import extract_document
 from processing.metadata import build_document_metadata
@@ -15,8 +15,8 @@ def processar_documento(
     *,
     category: str = "geral",
     responsible: str | None = None,
-    max_chars: int = 1000,
-    overlap_chars: int = 100,
+    max_chars: int = CHUNK_CHARS,
+    overlap_chars: int = CHUNK_OVERLAP_CHARS,
     min_chars: int = 50,
     enable_ocr: bool = True,
     extra_metadata: dict[str, Any] | None = None,

@@ -4,6 +4,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
+from processing.chunking import CHUNK_CHARS, CHUNK_OVERLAP_CHARS
 from processing.extractors import SUPPORTED_EXTENSIONS
 from processing.pipeline import processar_documento
 from processing.store.vector_store import VectorStore
@@ -47,8 +48,8 @@ def index_document(
     category: str | None = None,
     responsible: str | None = None,
     enable_ocr: bool = True,
-    max_chars: int = 1000,
-    overlap_chars: int = 100,
+    max_chars: int = CHUNK_CHARS,
+    overlap_chars: int = CHUNK_OVERLAP_CHARS,
 ) -> int:
     """Processa e indexa um documento e retorna a quantidade de chunks."""
     file_path = Path(path).expanduser().resolve()

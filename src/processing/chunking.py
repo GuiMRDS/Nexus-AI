@@ -4,16 +4,18 @@ import re
 
 from processing.models import DocumentChunk, ExtractedSection
 
-# Teto do tamanho de chunk. O padrão da indexação continua 1000; a ablação de
-# docs/ml.md compara 500, 1000 e 1500.
+# Tamanho padrão do chunk e teto aceito. O padrão de 500 caracteres saiu da
+# ablação (docs/ml.md, docs/adr/0001-tamanho-do-chunk.md).
+CHUNK_CHARS = 500
+CHUNK_OVERLAP_CHARS = 50
 MAX_CHUNK_CHARS = 2000
 
 
 def chunk_section(
     section: ExtractedSection,
     *,
-    max_chars: int = 1000,
-    overlap_chars: int = 100,
+    max_chars: int = CHUNK_CHARS,
+    overlap_chars: int = CHUNK_OVERLAP_CHARS,
     min_chars: int = 50,
 ) -> list[tuple[str, dict[str, str | int | None]]]:
     """Divide uma seção em chunks, priorizando parágrafos e frases.
@@ -45,8 +47,8 @@ def create_chunks(
     source_file: str,
     base_metadata: dict,
     category: str = "geral",
-    max_chars: int = 1000,
-    overlap_chars: int = 100,
+    max_chars: int = CHUNK_CHARS,
+    overlap_chars: int = CHUNK_OVERLAP_CHARS,
     min_chars: int = 50,
 ) -> list[DocumentChunk]:
     """Converte seções extraídas em chunks com metadados para embeddings."""
