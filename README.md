@@ -243,6 +243,7 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 | `GROQ_API_KEY` | — | Chave da Groq (obrigatória localmente) |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
+| `NEXUS_BUSCA_HIBRIDA` | desligada | `1`/`true`/`sim` funde a busca vetorial com o BM25 (Reciprocal Rank Fusion) antes do reranker. Desligada porque não melhorou o recall@5 ([docs/ml.md](docs/ml.md)) |
 | `NEXUS_PRECO_ENTRADA_USD_MTOK` / `NEXUS_PRECO_SAIDA_USD_MTOK` | tabela em `config.py` | Preço em USD por milhão de tokens de entrada/saída do modelo configurado. Substituem a tabela interna (hoje só `openai/gpt-oss-120b`); sem elas e fora da tabela, o custo fica desconhecido |
 | `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado) | Teto de gasto diário (UTC) com o LLM. Atingido o teto, as perguntas seguintes recebem o fallback com os contatos, sem chamar o agente, até a virada do dia. Só entra na soma o custo das consultas com preço conhecido |
 | `NEXUS_EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo de embeddings (o mesmo na indexação e na consulta) |

@@ -128,6 +128,7 @@ Função: `executar_agente(pergunta, historico)` em `src/agents/agent.py`.
 
 1. **Recuperação** (`_recuperar`):
    - Chama `Retriever.retrieve(pergunta, limit=5, candidate_limit=20)`: embedding da pergunta, 20 vizinhos no Chroma (aceita filtro `where`), reranqueamento e top 5.
+   - Com `NEXUS_BUSCA_HIBRIDA`, os 20 vizinhos são fundidos com os 20 primeiros do BM25 (`processing/lexical.py`, índice refeito quando os IDs da coleção mudam) por Reciprocal Rank Fusion (k = 60), e os 20 primeiros da fusão vão para o reranker.
    - Aplica `filtrar_por_relevancia` com `NEXUS_MIN_RELEVANCE` (padrão `-3.5`).
    - Se nada passar do limiar **e** houver histórico, tenta de novo com `"<pergunta anterior> <pergunta atual>"`. Isso cobre perguntas de continuação sem puxar o assunto antigo quando o usuário muda de tema.
 2. **Sem trechos relevantes:** responde com `resposta_sem_informacao()` **sem chamar o LLM**.
@@ -210,6 +211,7 @@ O `.env` é carregado em `nexus_ai/config.py` com `load_dotenv()`.
 | `NEXUS_PRECO_ENTRADA_USD_MTOK` / `NEXUS_PRECO_SAIDA_USD_MTOK` | tabela `PRECOS_GROQ_USD_MTOK` | `config.get_precos_usd_mtok` → `calcular_custo_usd` (cada uma substitui só o seu lado da tabela; as duas juntas valem para qualquer modelo) |
 | `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado; zero também desativa) | `config.get_orcamento_diario_usd` → `api._orcamento_esgotado` |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | `config.get_min_relevance` |
+| `NEXUS_BUSCA_HIBRIDA` | desligada | `config.get_busca_hibrida` → `agent.get_retriever` → `Retriever(busca_hibrida=...)` |
 | `NEXUS_SYNC_INTERVALO_MIN` | `0` | `config.get_sync_interval_minutes` |
 | `NEXUS_DOCUMENTS_DIR` | `data/documents` | `api.py` |
 | `NEXUS_DOCUMENTS_BUCKET` / `NEXUS_DOCUMENTS_PREFIX` | — | `config.get_documents_bucket` |
