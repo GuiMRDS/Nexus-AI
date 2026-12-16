@@ -1,0 +1,84 @@
+{
+  "metadados": {
+    "data": "2026-12-16",
+    "gerado_em": "2026-12-16T15:17:37-03:00",
+    "commit": "5a50eb2",
+    "rotulo": null,
+    "modo": "experimento:embeddings",
+    "modelo": null,
+    "configuracao": {
+      "NEXUS_MIN_RELEVANCE": -3.5,
+      "NEXUS_RERANKER_MODEL": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+      "max_chars": 1000
+    },
+    "dataset": {
+      "arquivo": "perguntas.jsonl",
+      "sha256": "8153cb9753c9",
+      "casos": 99
+    },
+    "indice": null,
+    "juiz": null
+  },
+  "linhas": [
+    {
+      "modelo": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "dimensao": 384,
+      "max_tokens": 128,
+      "trechos_truncados": 0.0781,
+      "segundos_indexacao": 16.2,
+      "embedding_consulta_p50_ms": 17.0,
+      "embedding_consulta_p95_ms": 32.6,
+      "recall@5_vetorial": 0.8769,
+      "recall@20": 0.9692,
+      "ndcg@5_vetorial": 0.6253,
+      "recall@5": 0.9538,
+      "mrr": 0.8546,
+      "ndcg@5": 0.8381
+    },
+    {
+      "modelo": "intfloat/multilingual-e5-small",
+      "dimensao": 384,
+      "max_tokens": 512,
+      "trechos_truncados": 0.0,
+      "segundos_indexacao": 8.5,
+      "embedding_consulta_p50_ms": 19.7,
+      "embedding_consulta_p95_ms": 44.4,
+      "recall@5_vetorial": 0.9231,
+      "recall@20": 0.9846,
+      "ndcg@5_vetorial": 0.6908,
+      "recall@5": 0.9692,
+      "mrr": 0.8514,
+      "ndcg@5": 0.8356
+    },
+    {
+      "modelo": "BAAI/bge-m3",
+      "dimensao": 1024,
+      "max_tokens": 8192,
+      "trechos_truncados": 0.0,
+      "segundos_indexacao": 30.2,
+      "embedding_consulta_p50_ms": 169.6,
+      "embedding_consulta_p95_ms": 437.5,
+      "recall@5_vetorial": 0.9385,
+      "recall@20": 0.9846,
+      "ndcg@5_vetorial": 0.7781,
+      "recall@5": 0.9231,
+      "mrr": 0.8415,
+      "ndcg@5": 0.8133
+    },
+    {
+      "modelo": "consulta intfloat/multilingual-e5-small × índice sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "dimensao": 384,
+      "max_tokens": 512,
+      "trechos_truncados": null,
+      "segundos_indexacao": null,
+      "embedding_consulta_p50_ms": 19.5,
+      "embedding_consulta_p95_ms": 36.1,
+      "recall@5_vetorial": 0.4923,
+      "recall@20": 0.6923,
+      "ndcg@5_vetorial": 0.2007,
+      "recall@5": 0.6923,
+      "mrr": 0.6231,
+      "ndcg@5": 0.6284
+    }
+  ]
+}

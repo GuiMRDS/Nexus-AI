@@ -387,7 +387,7 @@ def treinar(
             otimizador.step()
             agenda.step()
             otimizador.zero_grad()
-            perdas.append(float(valor))
+            perdas.append(valor.item())
         rede.eval()
         mrr = mrr_pares(pontuar, validacao)
         historico.append(
