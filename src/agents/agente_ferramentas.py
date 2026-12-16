@@ -55,6 +55,10 @@ from nexus_ai.tracing import span
 from processing.retrieval import RetrievedPassage, montar_contexto_vetorial
 
 TENTATIVAS_LLM = 3
+PROBLEMA_FERRAMENTA = (
+    "Sua última chamada de ferramenta veio inválida. Use exatamente um destes nomes: "
+    "buscar_documentos, calcular, consultar_contato, responder."
+)
 BACKOFF_BASE_S = 1.0
 
 FERRAMENTAS: dict[str, type] = {
@@ -139,6 +143,12 @@ def espera_sugerida(exc: Exception) -> float | None:
     except (TypeError, ValueError):
         return None
     return valor if valor >= 0 else None
+
+
+def chamada_de_ferramenta_invalida(exc: Exception) -> bool:
+    """400 `tool_use_failed`: o modelo chamou uma ferramenta que não existe ou com JSON
+    quebrado. É falha de geração (como a saída fora do formato na cadeia), não da Groq."""
+    return _status(exc) == 400 and "tool_use_failed" in str(exc)
 
 
 def erro_transitorio(exc: Exception) -> bool:
@@ -366,7 +376,19 @@ def executar_agente_ferramentas(
             return _encerrar(estado, "tempo_esgotado")
         if diagnostico.tokens_entrada + diagnostico.tokens_saida >= orcamento:
             return _encerrar(estado, "orcamento_tokens")
-        mensagem = _chamar_llm(llm, mensagens, diagnostico, prazo)
+        try:
+            mensagem = _chamar_llm(llm, mensagens, diagnostico, prazo)
+        except Exception as exc:
+            if not chamada_de_ferramenta_invalida(exc):
+                raise
+            if rejeitada:
+                diagnostico.problemas_validacao.append(PROBLEMA_FERRAMENTA)
+                return _encerrar(estado, "saida_invalida")
+            rejeitada = True
+            diagnostico.rejeitada_1a_tentativa = True
+            diagnostico.problemas_validacao = [PROBLEMA_FERRAMENTA]
+            mensagens.append({"role": "user", "content": PROBLEMA_FERRAMENTA})
+            continue
         mensagens.append(mensagem)
         chamadas = getattr(mensagem, "tool_calls", None) or []
         if not chamadas:

@@ -351,3 +351,29 @@ def test_llm_que_falha_com_429_tenta_de_novo_e_registra_tentativas(agente, monke
     assert resposta.encontrou_resposta
     assert resposta.diagnostico.chamadas_llm == 1
     assert resposta.diagnostico.tentativas_llm == 2
+
+
+class BadRequestError(Exception):
+    def __init__(self):
+        super().__init__("Error code: 400 - {'error': {'code': 'tool_use_failed'}}")
+        self.status_code = 400
+
+
+def test_chamada_de_ferramenta_invalida_tem_uma_nova_chance(agente):
+    llm = FakeLLM(BadRequestError(), [responder("O Pro custa R$ 79,90.", [1])])
+    agente(llm)
+
+    resposta = agent_module.executar_agente("Quanto custa o Pro?")
+
+    assert resposta.encontrou_resposta
+    assert resposta.diagnostico.rejeitada_1a_tentativa
+    assert "calcular" in llm.recebidas[1][-1]["content"]
+
+
+def test_duas_chamadas_invalidas_viram_fallback_sem_erro(agente):
+    agente(FakeLLM(BadRequestError(), BadRequestError()))
+
+    resposta = agent_module.executar_agente("Quanto custa o Pro?")
+
+    assert resposta.diagnostico.motivo_fallback == "saida_invalida"
+    assert resposta.diagnostico.chamadas_llm == 2
