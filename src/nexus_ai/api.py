@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from agents.formatting import formatar_resposta
+from nexus_ai import __version__
 from nexus_ai.config import (
     calcular_custo_usd,
     get_documents_bucket,
@@ -75,7 +76,7 @@ app = FastAPI(
         "API do assistente Nexus_IA. Consulta a documentação local do produto "
         "para responder perguntas sobre planos, funcionalidades, suporte e políticas."
     ),
-    version="0.2.0",
+    version=__version__,
     lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")

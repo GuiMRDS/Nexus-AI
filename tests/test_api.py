@@ -318,3 +318,14 @@ def test_fallback_do_agente_registra_o_motivo(monkeypatch, precos_da_tabela):
     custo = _custo()
     assert custo["consultas_sem_llm"] == 1
     assert custo["total_usd"] == 0
+
+
+def test_versao_unica_na_api_e_no_pacote():
+    from importlib.metadata import version
+
+    from nexus_ai import __version__
+
+    assert app.version == __version__
+    assert client.get("/openapi.json").json()["info"]["version"] == __version__
+    # O pyproject.toml lê a versão de nexus_ai.__version__ (dívida 8).
+    assert version("nexus-ai") == __version__
