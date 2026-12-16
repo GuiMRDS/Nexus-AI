@@ -8,12 +8,15 @@ from pydantic import ValidationError
 from agents.contacts import carregar_contatos
 from agents.validation import RespostaGerada, filtrar_por_relevancia, validar_resposta
 from nexus_ai.config import (
+    calcular_custo_usd,
+    get_agente_ferramentas,
     get_busca_hibrida,
     get_groq_api_key,
     get_groq_model,
     get_min_relevance,
 )
 from nexus_ai.schemas import AgentResponse, Diagnostico, Fonte, MotivoFallback, Turno
+from nexus_ai.tracing import iniciar_trace, registrar_span, span
 from processing.retrieval import (
     Recuperacao,
     RetrievedPassage,
@@ -176,22 +179,32 @@ def _gerar(
             "sustentarem a resposta, defina encontrou_resposta como false."
         )
 
-    inicio = time.perf_counter()
-    try:
-        result = get_agent().invoke(
-            {"messages": [{"role": "user", "content": user_message}]},
-            config={"configurable": {"thread_id": str(uuid4())}},
-        )
-    except Exception as exc:
-        if _erro_de_saida_estruturada(exc):
-            raise SaidaInvalida(str(exc)) from exc
-        raise
-    finally:
-        if diagnostico is not None:
-            diagnostico.chamadas_llm += 1
-            diagnostico.somar_tempo("llm", (time.perf_counter() - inicio) * 1000)
-    if diagnostico is not None:
+    modelo = get_groq_model()
+    with span(
+        "llm", modelo=modelo, passo=(diagnostico.chamadas_llm + 1) if diagnostico else 1
+    ) as atual:
+        inicio = time.perf_counter()
+        try:
+            result = get_agent().invoke(
+                {"messages": [{"role": "user", "content": user_message}]},
+                config={"configurable": {"thread_id": str(uuid4())}},
+            )
+        except Exception as exc:
+            if _erro_de_saida_estruturada(exc):
+                raise SaidaInvalida(str(exc)) from exc
+            raise
+        finally:
+            if diagnostico is not None:
+                diagnostico.chamadas_llm += 1
+                diagnostico.tentativas_llm += 1
+                diagnostico.somar_tempo("llm", (time.perf_counter() - inicio) * 1000)
         entrada, saida = _uso_de_tokens(result)
+        try:
+            custo = calcular_custo_usd(entrada, saida, modelo)
+        except ValueError:
+            custo = None
+        atual.definir(tokens_entrada=entrada, tokens_saida=saida, custo_usd=custo, tentativas=1)
+    if diagnostico is not None:
         diagnostico.tokens_entrada += entrada
         diagnostico.tokens_saida += saida
     structured_response = result.get("structured_response")
@@ -221,14 +234,30 @@ def consulta_com_historico(pergunta: str, historico: list[Turno]) -> str:
     return f"{historico[-1].pergunta} {pergunta}"
 
 
-def _buscar(consulta: str, diagnostico: Diagnostico) -> Recuperacao:
-    recuperacao = get_retriever().retrieve_detalhado(
-        consulta, limit=LIMITE_TRECHOS, candidate_limit=LIMITE_CANDIDATOS
-    )
+def registrar_recuperacao(recuperacao: Recuperacao, diagnostico: Diagnostico) -> None:
+    """Soma os tempos no diagnóstico e grava um span por estágio da recuperação."""
     for etapa, ms in recuperacao.tempos_ms.items():
         diagnostico.somar_tempo(etapa, ms)
-    diagnostico.consulta = consulta
+        registrar_span(etapa, ms)
+    diagnostico.consulta = recuperacao.consulta
     diagnostico.candidatos = [resumo_trecho(p) for p in recuperacao.candidatos]
+
+
+def _buscar(consulta: str, diagnostico: Diagnostico) -> Recuperacao:
+    with span("recuperacao", tamanho_consulta=len(consulta)) as atual:
+        recuperacao = get_retriever().retrieve_detalhado(
+            consulta, limit=LIMITE_TRECHOS, candidate_limit=LIMITE_CANDIDATOS
+        )
+        registrar_recuperacao(recuperacao, diagnostico)
+        scores = [p.rerank_score for p in recuperacao.passages if p.rerank_score is not None]
+        limiar = get_min_relevance()
+        atual.definir(
+            candidatos=len(recuperacao.candidatos),
+            score_maximo=max(scores, default=None),
+            score_quinto=scores[-1] if scores else None,
+            acima_do_limiar=sum(s >= limiar for s in scores),
+            limiar=limiar,
+        )
     return recuperacao
 
 
@@ -260,9 +289,11 @@ def _validar(
     pergunta: str,
     diagnostico: Diagnostico,
 ) -> list[str]:
-    inicio = time.perf_counter()
-    problemas = validar_resposta(gerada, relevantes, pergunta)
-    diagnostico.somar_tempo("validacao", (time.perf_counter() - inicio) * 1000)
+    with span("validacao") as atual:
+        inicio = time.perf_counter()
+        problemas = validar_resposta(gerada, relevantes, pergunta)
+        diagnostico.somar_tempo("validacao", (time.perf_counter() - inicio) * 1000)
+        atual.definir(aprovada=not problemas, problemas=len(problemas))
     return problemas
 
 
@@ -286,14 +317,29 @@ def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> Agen
     """Recupera os trechos relevantes, gera a resposta e valida o respaldo nos documentos.
 
     A resposta leva em `diagnostico` (fora do JSON da API) os tempos por etapa,
-    os tokens de todas as chamadas ao LLM e o motivo do fallback, quando houver.
+    os tokens de todas as chamadas ao LLM, o motivo do fallback e os spans do trace;
+    o `trace_id` também volta no JSON.
     """
-    historico = historico or []
-    diagnostico = Diagnostico()
+    ferramentas = get_agente_ferramentas()
+    with iniciar_trace("consulta", modo="ferramentas" if ferramentas else "cadeia") as trace:
+        resposta = _executar(pergunta, historico or [], ferramentas)
+    resposta.trace_id = trace.trace_id
+    if resposta.diagnostico is not None:
+        resposta.diagnostico.trace_id = trace.trace_id
+        resposta.diagnostico.spans = trace.como_lista()
+    return resposta
+
+
+def _executar(pergunta: str, historico: list[Turno], ferramentas: bool) -> AgentResponse:
+    diagnostico = Diagnostico(modo="ferramentas" if ferramentas else "cadeia")
     relevantes = _recuperar(pergunta, historico, diagnostico)
     # Sem trecho relevante o suficiente, nem chama o LLM: evita respostas sem base.
     if not relevantes:
         return resposta_sem_informacao("sem_trechos", diagnostico)
+    if ferramentas:
+        from agents.agente_ferramentas import executar_agente_ferramentas
+
+        return executar_agente_ferramentas(pergunta, historico, relevantes, diagnostico)
 
     diagnostico.trechos_usados = [
         {**resumo_trecho(p), "documento": n, "texto": p.text}
@@ -315,7 +361,13 @@ def executar_agente(pergunta: str, historico: list[Turno] | None = None) -> Agen
         return resposta_sem_informacao(motivo, diagnostico)
     if not gerada.encontrou_resposta:
         return resposta_sem_informacao("modelo_sem_resposta", diagnostico)
+    return montar_resposta(gerada, relevantes, diagnostico)
 
+
+def montar_resposta(
+    gerada: RespostaGerada, relevantes: list[RetrievedPassage], diagnostico: Diagnostico
+) -> AgentResponse:
+    """Resposta aprovada na validação, com as fontes dos trechos citados."""
     diagnostico.documentos_citados = list(dict.fromkeys(gerada.documentos_citados))
     # As fontes vêm dos metadados reais dos trechos citados, não do texto do modelo.
     fontes: list[Fonte] = []

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -63,17 +64,57 @@ def _numeros(text: str) -> set[str]:
     return {_normalizar_numero(match) for match in _NUMBER.findall(text)}
 
 
+# Constantes que uma conta pode usar sem estarem nos trechos: 1 (em "1 - 10%"),
+# 12 (meses de um ano) e 100 (porcentagem).
+CONSTANTES_CALCULO = {"1", "12", "100"}
+
+
+class CalculoFeito(Protocol):
+    """Uma conta feita pela calculadora do agente (`agents.ferramentas.Calculo`)."""
+
+    resultado: float
+    operandos: list[str]
+
+
+def _formas(valor: float) -> set[str]:
+    """Formas normalizadas de um número: 958.8 casa com "958,80" e com "958,8"."""
+    formas = {_normalizar_numero(f"{valor:.2f}"), _normalizar_numero(repr(round(valor, 2)))}
+    if float(valor).is_integer():
+        formas.add(_normalizar_numero(str(int(valor))))
+    return formas
+
+
+def numeros_derivados(calculos: Iterable[CalculoFeito], permitidos: set[str]) -> set[str]:
+    """Resultados de contas cujos operandos têm respaldo (nos trechos, na pergunta ou em
+    outra conta já aceita). Uma conta com número inventado não gera derivado nenhum."""
+    aceitos: set[str] = set()
+    pendentes = list(calculos)
+    mudou = True
+    while mudou and pendentes:
+        mudou = False
+        base = permitidos | aceitos | CONSTANTES_CALCULO
+        for calculo in list(pendentes):
+            if all(_formas(float(op)) & base for op in calculo.operandos):
+                aceitos |= _formas(calculo.resultado)
+                pendentes.remove(calculo)
+                mudou = True
+    return aceitos
+
+
 def validar_resposta(
     gerada: RespostaGerada,
     passages: list[RetrievedPassage],
     pergunta: str = "",
+    calculos: Iterable[CalculoFeito] = (),
 ) -> list[str]:
     """Verifica se a resposta tem respaldo nos trechos. Devolve a lista de problemas.
 
     Checagens determinísticas (sem uma segunda chamada ao LLM):
     - toda resposta afirmativa precisa citar ao menos um documento existente;
     - todo número da resposta (preços, limites, prazos, datas) precisa aparecer
-      nos documentos citados ou na própria pergunta.
+      nos documentos citados ou na própria pergunta, ou ser o resultado de uma conta
+      da calculadora cujos operandos estão lá (números derivados, só no agente com
+      ferramentas).
     """
     if not gerada.encontrou_resposta:
         return []
@@ -95,6 +136,7 @@ def validar_resposta(
     numeros_permitidos = _numeros(pergunta)
     for passage in citados:
         numeros_permitidos |= _numeros(passage.text)
+    numeros_permitidos |= numeros_derivados(calculos, numeros_permitidos)
     sem_respaldo = sorted(numeros_resposta - numeros_permitidos)
     if sem_respaldo:
         problemas.append(

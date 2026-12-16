@@ -405,6 +405,9 @@ class ResultadoCaso:
     tokens_saida: int = 0
     custo_usd: float | None = None
     tempos_ms: dict[str, float] = field(default_factory=dict)
+    # Agente com ferramentas: nomes das ferramentas chamadas, na ordem.
+    ferramentas: list[str] = field(default_factory=list)
+    tentativas_llm: int = 0
     # Resultado do LLM-juiz ({fiel, justificativa}), só com --juiz e em respostas dadas.
     fidelidade: dict[str, Any] | None = None
 
@@ -470,6 +473,8 @@ def avaliar_caso(
         resultado.rejeitada_1a_tentativa = diagnostico.rejeitada_1a_tentativa
         resultado.problemas_validacao = list(diagnostico.problemas_validacao)
         resultado.chamadas_llm = diagnostico.chamadas_llm
+        resultado.tentativas_llm = diagnostico.tentativas_llm
+        resultado.ferramentas = [f["nome"] for f in diagnostico.ferramentas]
         resultado.tokens_entrada = diagnostico.tokens_entrada
         resultado.tokens_saida = diagnostico.tokens_saida
         resultado.tempos_ms = dict(diagnostico.tempos_ms)

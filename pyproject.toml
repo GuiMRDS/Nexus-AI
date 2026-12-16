@@ -35,6 +35,12 @@ oci = ["oci"]
 # Avaliação e experimentos (scripts/avaliar.py, scripts/experimentos/): gráficos e
 # o tokenizer do gpt-oss para estimar tokens de contexto.
 avaliacao = ["matplotlib>=3.11.2", "tiktoken>=0.14.0"]
+# Tracing com OpenTelemetry (NEXUS_OTEL_EXPORTADOR=console|otlp). Sem ele, os spans
+# continuam no SQLite e na página /trace.
+observabilidade = [
+    "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+    "opentelemetry-sdk>=1.46.1",
+]
 
 [project.scripts]
 nexus-ai = "nexus_ai:main"

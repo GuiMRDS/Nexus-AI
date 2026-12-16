@@ -226,13 +226,17 @@ class Recuperacao:
         return self.candidatos[: self.limit]
 
 
-def montar_contexto_vetorial(passages: list[RetrievedPassage]) -> str:
-    """Monta o bloco de contexto com as fontes, para o prompt enviado ao LLM."""
+def montar_contexto_vetorial(passages: list[RetrievedPassage], inicio: int = 1) -> str:
+    """Monta o bloco de contexto com as fontes, para o prompt enviado ao LLM.
+
+    `inicio` é o número do primeiro trecho: o agente com ferramentas continua a
+    numeração [Documento N] a cada busca nova.
+    """
     if not passages:
         return "Nenhum trecho relevante foi encontrado na documentação indexada."
 
     blocks = []
-    for index, passage in enumerate(passages, start=1):
+    for index, passage in enumerate(passages, start=inicio):
         header = f"[Documento {index}]\nArquivo: {passage.source}\nSeção: {passage.section}"
         if passage.location:
             header += f"\nLocalização: {passage.location}"

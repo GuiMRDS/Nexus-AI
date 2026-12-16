@@ -315,7 +315,10 @@
         <button class="act up" data-fb="positivo" aria-pressed="${fb === "positivo"}" aria-label="Resposta útil">${icon("i-up")}</button>
         <button class="act down" data-fb="negativo" aria-pressed="${fb === "negativo"}" aria-label="Resposta não ajudou">${icon("i-down")}</button>`;
     }
-    html += `<button class="act copy" data-copy aria-label="Copiar resposta com as fontes">${icon("i-copy")}<span>Copiar</span></button></div>`;
+    html += `<button class="act copy" data-copy aria-label="Copiar resposta com as fontes">${icon("i-copy")}<span>Copiar</span></button>`;
+    if (data.interacao_id)
+      html += `<a class="act trace-link" href="/trace?id=${encodeURIComponent(data.interacao_id)}" target="_blank" rel="noopener" aria-label="Ver o trace desta resposta (estágios, tempos e ferramentas)">${icon("i-chart")}<span>Trace</span></a>`;
+    html += `</div>`;
 
     if (msg.feedback?.avaliacao === "negativo" && !msg.feedback.motivoEnviado)
       html += reasonsBox(msg);
