@@ -53,8 +53,10 @@ src/
 │       ├── indexing.py         # index_document, index_directory, category_from_path
 │       └── sync.py             # sync_directory (manifesto de hashes)
 ├── agents/
-│   ├── agent.py                # executar_agente: recuperação → LLM → validação → fallback
-│   ├── validation.py           # RespostaGerada, filtrar_por_relevancia, validar_resposta
+│   ├── agent.py                # executar_agente: recuperação → LLM → validação → fallback (abre o trace)
+│   ├── agente_ferramentas.py   # laço com ferramentas (NEXUS_AGENTE_FERRAMENTAS): limites, backoff
+│   ├── ferramentas.py          # schemas e implementação: buscar_documentos, calcular, consultar_contato, responder
+│   ├── validation.py           # RespostaGerada, filtrar_por_relevancia, validar_resposta, numeros_derivados
 │   ├── contacts.py             # lê a tabela de 07_contatos_areas.md
 │   ├── formatting.py           # formatar_resposta por canal
 │   └── document_search.py      # busca lexical antiga — NÃO usada pelo agente (mantida com testes)
@@ -62,9 +64,11 @@ src/
 │   ├── api.py                  # FastAPI: rotas, registro de interações, thread de sync
 │   ├── config.py               # leitura de .env e variáveis (chave, modelo, limiar, sync, bucket)
 │   ├── schemas.py              # AskRequest, Turno, AgentResponse, Fonte, FeedbackRequest
-│   ├── monitoring.py           # MonitoringStore (SQLite): interações, feedback, métricas
+│   ├── monitoring.py           # MonitoringStore (SQLite): interações, feedback, métricas, traces
+│   ├── tracing.py              # spans por estágio em memória + espelho opcional no OpenTelemetry
+│   ├── logs.py                 # logs JSON com trace_id/interacao_id e máscara de dados sensíveis
 │   ├── oci_cloud.py            # OCI Vault (segredo) e Object Storage (espelho do bucket)
-│   └── web/                    # index.html, styles.css, app.js
+│   └── web/                    # index.html, styles.css, app.js; trace.html/.css/.js (página /trace)
 └── maintenance/
     ├── curadoria.py            # relatorio_curadoria (inventário × arquivos)
     ├── avaliacao.py            # métricas por etapa: recuperação, geração, alucinação, operação
@@ -77,7 +81,7 @@ docs/resultados/                # relatórios de avaliação versionados + READM
 docs/resultados/experimentos/   # relatórios dos experimentos da fase 2
 docs/ml.md, docs/adr/           # conceitos e conclusões dos experimentos; decisões (ADRs)
 data/treino_reranker/           # perguntas sintéticas, metadados da geração e pares do treino
-tests/                          # 130 testes
+tests/                          # testes (pytest; LLM, modelos e coleções falsos)
 deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env.example, README
 ```
 
@@ -148,7 +152,16 @@ Função: `executar_agente(pergunta, historico)` em `src/agents/agent.py`.
    - Se houver problemas (de validação ou de formato), o LLM gera de novo **uma vez**, recebendo a lista de problemas.
 5. **Fallback:** acontece se a nova geração falhar de novo (motivo `validacao`, ou `saida_invalida` se o formato veio errado) ou se `encontrou_resposta=false`. A resposta é "Não encontrei essa informação nos documentos disponíveis.", seguida de um aviso de possível fora de escopo e da lista de contatos de `data/documents/07_contatos_areas.md` (`carregar_contatos`).
 6. **Fontes:** montadas pelo código a partir dos metadados dos trechos citados, sem duplicatas: `arquivo`, `secao`, `localizacao` ("página 2", "linhas 2-5"…), `area` e `atualizado_em` (AAAA-MM-DD de `file_modified_at`).
-7. **API:** registra a interação, adiciona `resposta_formatada` (`formatting.py`: `chat` = Markdown com "**Fontes**"; `email` = saudação e assinatura; `texto` = sem Markdown) e o `interacao_id`.
+7. **API:** registra a interação (com `trace_id` e os spans), adiciona `resposta_formatada` (`formatting.py`: `chat` = Markdown com "**Fontes**"; `email` = saudação e assinatura; `texto` = sem Markdown) e o `interacao_id`.
+
+**Agente com ferramentas** (`NEXUS_AGENTE_FERRAMENTAS`, desligado por padrão; `agents/agente_ferramentas.py`):
+- Os passos 1 e 2 são os mesmos: sem trecho acima do limiar, fallback sem chamar o LLM.
+- Depois, o `ChatGroq` com `bind_tools(..., tool_choice="required")` chama uma ferramenta por passo: `buscar_documentos(consulta, area?)` (o mesmo `Retriever`, com `where={"category": area}` e o mesmo limiar; os trechos novos continuam a numeração `[Documento N]`), `calcular(expressao)` (aritmética com `ast`, só números e `+ - * / **`, porcentagem vira `/100`, sem `eval`), `consultar_contato(area)` (a linha de `07_contatos_areas.md` vira um trecho citável) e `responder(...)` (mesmo schema de `RespostaGerada`).
+- `responder` passa pela mesma `validar_resposta`, com um acréscimo: o resultado de uma conta vira **número derivado** permitido só se todos os operandos têm respaldo nos trechos citados, na pergunta, em outra conta aceita ou nas constantes 1, 12 e 100 (`numeros_derivados`). Números fora disso continuam reprovando (dívida 2). Reprovada, o agente recebe os problemas como resultado da ferramenta e tem uma nova chance; reprovada de novo, fallback.
+- Limites por consulta: `NEXUS_AGENTE_MAX_PASSOS` chamadas ao LLM, `NEXUS_AGENTE_TIMEOUT_S` no total, `NEXUS_LLM_TIMEOUT_S` por chamada e `NEXUS_AGENTE_ORCAMENTO_TOKENS`. Estourou, fallback com `limite_passos`, `tempo_esgotado` ou `orcamento_tokens`.
+- 429, 5xx, timeout e falha de conexão da Groq ganham até 3 tentativas com backoff exponencial (1 s, 2 s, com até 25% de jitter) dentro do prazo total; o cliente da Groq fica com `max_retries=0`. Erros permanentes sobem (502 na API).
+
+**Tracing** (`nexus_ai/tracing.py`): `executar_agente` abre um trace com o span raiz `consulta`; há spans `recuperacao` (com `embedding`, `busca`, `lexical`, `rerank` medidos no `Retriever`; atributos: candidatos, score máximo, quinto score, quantos acima do limiar), `llm` (tokens, custo, tentativas, ferramentas pedidas), `ferramenta.<nome>` e `validacao` (aprovada, problemas). Os spans ficam em `Diagnostico.spans`, o `trace_id` volta no JSON e ambos vão para o SQLite. Com `NEXUS_OTEL_EXPORTADOR=console|otlp`, cada span também vira um span do OpenTelemetry com o mesmo `trace_id`.
 
 Modelos e agente são carregados sob demanda, com `lru_cache` em `get_agent` e `get_retriever`. A API importa o agente só na primeira pergunta, então os testes da API não carregam modelos.
 
@@ -168,12 +181,16 @@ Rotas (`src/nexus_ai/api.py`, FastAPI versão `0.2.0`):
 | `POST /api/v1/feedback` | `positivo`/`negativo` e `motivo` opcional (até 500). Responde 204, ou 404 se a interação não existir. Reenviar substitui o feedback anterior |
 | `GET /api/v1/metricas?dias=` | `MonitoringStore.metricas`, com `dias` entre 1 e 365 |
 | `GET /api/v1/curadoria` | `relatorio_curadoria(NEXUS_DOCUMENTS_DIR)` |
+| `GET /api/v1/interacoes/{id}/trace` | `MonitoringStore.obter_trace`: pergunta, latência, tokens, custo, `trace_id` e o trace gravado (modo, tentativas, spans, ferramentas). 404 se a interação não existe |
+| `GET /trace?id=` | `web/trace.html`: cartões de resumo, linha do tempo dos spans com os atributos no hover, tabela de ferramentas e tabela dos spans |
 
 Monitoramento (`monitoring.py`):
 - Tabelas `interacoes` (pergunta, resposta, encontrou/usou_rag, fontes em JSON, latência, modelo, canal, erro) e `feedback`.
 - As métricas calculam total, respondidas, sem resposta, erros, taxa sem resposta, latência média/p95, feedback, série por dia, perguntas recorrentes sem resposta e respostas mal avaliadas.
 - Custo: `api._registrar` grava, a partir do `Diagnostico` da resposta, tokens de entrada/saída, chamadas ao LLM, motivo do fallback e `custo_usd = config.calcular_custo_usd(...)` (preço da tabela `PRECOS_GROQ_USD_MTOK` ou de `NEXUS_PRECO_*_USD_MTOK`; `NULL` quando o preço é desconhecido ou inválido). As métricas trazem um bloco `custo` (total, médio, por resposta, tokens médios, bloqueadas por orçamento, economia estimada com os fallbacks sem LLM).
+- Trace: colunas `trace_id` e `trace` (JSON com modo, tentativas ao LLM, spans e ferramentas).
 - Falhas de registro são apenas logadas e nunca derrubam a resposta.
+- Logs (`logs.py`): com `NEXUS_LOGS_JSON` (padrão ligado), o logger `nexus_ai` escreve uma linha JSON por evento com `trace_id` e `interacao_id`. Cada consulta gera o evento `consulta` (canal, tamanho da pergunta, latência, modo, motivo do fallback, tokens, ferramentas). A pergunta não vai para o log, e `mascarar` troca a chave da Groq, OCIDs, e-mails, CPFs e números de cartão por `[removido]`.
 
 Thread de sincronização: com `NEXUS_SYNC_INTERVALO_MIN > 0`, o `lifespan` inicia uma thread daemon que, a cada intervalo:
 1. espelha o bucket da OCI, se `NEXUS_DOCUMENTS_BUCKET` estiver definido;
@@ -182,6 +199,7 @@ Thread de sincronização: com `NEXUS_SYNC_INTERVALO_MIN > 0`, o `lifespan` inic
 Interface (`web/`):
 - Usa `sessionStorage` para guardar a conversa e envia as 3 últimas trocas respondidas como `historico`.
 - Mostra o selo "Agente de IA · não é uma pessoa" e as fontes de cada resposta.
+- Cada resposta tem um link "Trace" para `/trace?id=<interacao_id>`.
 - Tem 👍/👎 com motivos rápidos e comentário, painel de qualidade (indicadores, custo do LLM a partir do bloco `custo` das métricas, volume, lacunas, curadoria), tema claro/escuro e layout para celular.
 - O CSS cita referências visuais (AETHEREAL, VITALIS, Monotone, KINETIC/ONYX) de uma pasta `design-system/` que **não está versionada no repositório**.
 - Validação manual de 2026-10-28: screenshots nos temas claro e escuro, em 1440px e 390px.
@@ -218,6 +236,11 @@ O `.env` é carregado em `nexus_ai/config.py` com `load_dotenv()`.
 | `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado; zero também desativa) | `config.get_orcamento_diario_usd` → `api._orcamento_esgotado` |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | `config.get_min_relevance` |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `config.get_busca_hibrida` → `agent.get_retriever` → `Retriever(busca_hibrida=...)` |
+| `NEXUS_AGENTE_FERRAMENTAS` | desligado | `config.get_agente_ferramentas` → `agent.executar_agente` (escolhe a cadeia ou `agente_ferramentas`) |
+| `NEXUS_AGENTE_MAX_PASSOS` / `NEXUS_AGENTE_TIMEOUT_S` / `NEXUS_AGENTE_ORCAMENTO_TOKENS` | `5` / `60` / `12000` | `config.get_agente_*` → `agente_ferramentas.executar_agente_ferramentas` |
+| `NEXUS_LLM_TIMEOUT_S` | `30` | `config.get_llm_timeout_s` → `agente_ferramentas.get_llm_ferramentas` (timeout do `ChatGroq`) |
+| `NEXUS_OTEL_EXPORTADOR` | — | `config.get_otel_exportador` → `tracing._tracer_otel` (`console` ou `otlp`; OTLP lê `OTEL_EXPORTER_OTLP_ENDPOINT`) |
+| `NEXUS_LOGS_JSON` | `1` | `config.get_logs_json` → `logs.configurar_logs` |
 | `NEXUS_SYNC_INTERVALO_MIN` | `0` | `config.get_sync_interval_minutes` |
 | `NEXUS_DOCUMENTS_DIR` | `data/documents` | `api.py` |
 | `NEXUS_DOCUMENTS_BUCKET` / `NEXUS_DOCUMENTS_PREFIX` | — | `config.get_documents_bucket` |
@@ -240,13 +263,13 @@ Guia completo em `deploy/README.md`. Resumo:
 
 - **Imagem** (`Dockerfile`):
   - `python:3.13-slim` com Tesseract (por) e Poppler;
-  - `uv sync --frozen --no-dev --extra oci`;
+  - `uv sync --frozen --no-dev --extra oci --extra observabilidade`;
   - os dois modelos são baixados no build, com `HF_HUB_OFFLINE=1` em runtime;
   - usuário `nexus`, volume `/app/data`, HEALTHCHECK em `/health`;
   - **um único worker**, porque os modelos ficam em memória e a thread de sync compartilha o índice.
 - **Infraestrutura:**
   - VM `VM.Standard.A1.Flex` (Always Free) com `deploy/compose.yaml`;
-  - Caddy com HTTPS e `basic_auth` em `/api/v1/metricas*`, `/api/v1/curadoria*`, `/docs*`, `/redoc*` e `/openapi.json`;
+  - Caddy com HTTPS e `basic_auth` em `/api/v1/metricas*`, `/api/v1/curadoria*`, `/api/v1/interacoes*`, `/trace*`, `/docs*`, `/redoc*` e `/openapi.json`;
   - `cloud-init.yaml` instala o Docker e libera as portas 80/443 no iptables.
 - **Segredos e documentos:**
   - a chave da Groq fica no OCI Vault e é lida por *instance principal*;
@@ -326,7 +349,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos`; baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
 2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total).
 3. ~~FAQ indexado em PDF e Markdown.~~ Resolvido com `.nexusignore` (fica o Markdown): nDCG@5 de 0,799 para 0,838 e top 5 duplicado de 24,2% para 0%.
-4. `/api/v1/metricas` e `/api/v1/curadoria` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
+4. `/api/v1/metricas`, `/api/v1/curadoria`, `/api/v1/interacoes/{id}/trace` e `/trace` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
 5. ~~Arquivos de controle indexados.~~ Resolvido com `.nexusignore`: "integração com o Google Drive?" caiu de score 5,78 para -0,14.
 6. `requirements.txt` está desatualizado em relação ao `pyproject.toml`.
 7. `src/agents/document_search.py` e `src/processing/storage.py` não fazem parte do fluxo principal.
