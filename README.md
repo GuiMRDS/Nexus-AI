@@ -4,7 +4,7 @@ Assistente de IA que responde perguntas sobre uma base de documentos usando **RA
 
 A base de demonstração é a documentação de um SaaS fictício chamado **Nexus_IA**: planos e preços, FAQ de suporte, funcionalidades, política de privacidade e termos de uso. Todos os valores e contatos são demonstrativos.
 
-> Projeto de portfólio com foco em IA aplicada, arquitetura modular e boas práticas: testes automatizados, controle de alucinação, monitoramento e deploy em nuvem.
+> Projeto de portfólio com foco em IA aplicada, arquitetura modular e boas práticas: testes automatizados, controle de alucinação, avaliação mensurável e monitoramento. Roda localmente; o deploy em nuvem está preparado, mas nunca foi executado, e não há demo pública.
 
 ## ✨ Funcionalidades
 
@@ -28,7 +28,7 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
   - tema claro/escuro e painel de qualidade, com custo do LLM, tokens e economia dos fallbacks.
 - **Avaliação mensurável:** 99 casos rotulados em 7 categorias, com métricas separadas de recuperação (recall@k, MRR, nDCG), geração, alucinação e operação (latência por etapa, tokens e custo), e relatórios versionados em [`docs/resultados/`](docs/resultados/).
 - **Manutenção contínua:** sincronização incremental do índice, curadoria de documentos, métricas de qualidade e avaliação comparativa de modelos.
-- **Deploy na Oracle Cloud:** Docker arm64, VM Always Free, Caddy (HTTPS), OCI Vault, Object Storage e CI/CD com GitHub Actions.
+- **Deploy preparado para a Oracle Cloud (ainda não executado):** Dockerfile arm64, Compose, Caddy (HTTPS), OCI Vault, Object Storage e workflow do GitHub Actions. Nada disso foi testado numa VM real.
 
 ## 🧭 Como funciona
 
@@ -293,9 +293,9 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 
 ## ☁️ Deploy na Oracle Cloud
 
-Imagem arm64 no OCI Container Registry, rodando numa VM Ampere A1 (Always Free) com Docker Compose e Caddy (HTTPS com Let's Encrypt e login nas rotas de manutenção). Os documentos ficam no Object Storage e a chave da Groq no OCI Vault, lida por *instance principal*. O pipeline do GitHub Actions faz: testes → imagem → sincronização dos documentos → deploy por SSH → health check.
+O plano é uma imagem arm64 no OCI Container Registry, rodando numa VM Ampere A1 (Always Free) com Docker Compose e Caddy (HTTPS com Let's Encrypt e login nas rotas de manutenção). Os documentos ficam no Object Storage e a chave da Groq no OCI Vault, lida por *instance principal*. O pipeline do GitHub Actions faz: testes → imagem → sincronização dos documentos → deploy por SSH → health check.
 
-Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos estão prontos, mas o primeiro deploy ainda não foi executado.
+Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos estão prontos, mas o primeiro deploy ainda não foi executado: nem o build da imagem nem o workflow rodaram, então trate esta seção como projeto, não como sistema em produção.
 
 ## 🧪 Testes
 
