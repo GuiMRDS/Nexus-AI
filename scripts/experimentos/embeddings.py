@@ -1,6 +1,6 @@
 """Compara modelos de embeddings multilíngues que rodam em CPU.
 
-Para cada modelo, indexa data/documents (chunks de 1000 caracteres, como em produção)
+Para cada modelo, indexa data/documents (chunks de 1000 caracteres por padrão, como em produção)
 e mede a busca vetorial sozinha (recall@5/recall@20 antes do reranker) e o pipeline
 completo (recall@5, MRR e nDCG@5 depois do reranker), além do custo: tempo de
 indexação, latência do embedding da consulta, dimensão e quantos trechos passam do
@@ -66,7 +66,7 @@ def _linha(nome, rec, info, dimensao, limite, truncados):
     }
 
 
-def markdown(linhas, limiar) -> str:
+def markdown(linhas, limiar, chunk) -> str:
     tabela = [
         [
             f"`{linha['modelo']}`",
@@ -88,7 +88,7 @@ def markdown(linhas, limiar) -> str:
         [
             "# Comparação de modelos de embeddings",
             "",
-            'Chunks de 1000 caracteres; o reranker é o mesmo em todas as linhas. "Vetorial" = só a busca '
+            f'Chunks de {chunk} caracteres; o reranker é o mesmo em todas as linhas. "Vetorial" = só a busca '
             "por embeddings, antes do reranker; recall@20 = alguma fonte esperada entre os 20 candidatos "
             "que vão para o reranker. Truncados = trechos com mais tokens que o limite do modelo, cujo "
             f"final o modelo não lê. Limiar {_num(limiar, 1)}. Latência do embedding = p50 por consulta, em CPU.",
@@ -117,6 +117,7 @@ def markdown(linhas, limiar) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--modelos", nargs="+", default=MODELOS)
+    parser.add_argument("--chunk", type=int, default=1000, help="Tamanho máximo do chunk.")
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
     args = parser.parse_args()
 
@@ -126,7 +127,12 @@ def main() -> int:
     linhas, stores = [], []
     for modelo in args.modelos:
         print(f"{modelo}: indexando...", flush=True)
-        store, info = construir_indice(f"emb_{modelo.replace('/', '_')}", modelo_embedding=modelo)
+        store, info = construir_indice(
+            f"emb_{modelo.replace('/', '_')}_{args.chunk}",
+            modelo_embedding=modelo,
+            max_chars=args.chunk,
+            overlap_chars=args.chunk // 10,
+        )
         stores.append(store)
         rec = avaliar_recuperacao(
             casos, buscador(Retriever(vector_store=store, reranker=reranker)), limiar
@@ -152,16 +158,17 @@ def main() -> int:
             linhas.append(_linha(nome, rec, None, dimensao, limite, None))
 
     arquivos = salvar_experimento(
-        "embeddings",
+        "embeddings" if args.chunk == 1000 else f"embeddings_chunk{args.chunk}",
         {"linhas": linhas},
-        markdown(linhas, limiar),
+        markdown(linhas, limiar, args.chunk),
         configuracao={
             "NEXUS_MIN_RELEVANCE": limiar,
             "NEXUS_RERANKER_MODEL": reranker.model_name,
-            "max_chars": 1000,
+            "max_chars": args.chunk,
         },
         dataset=args.dataset,
         casos=len(casos),
+        script="embeddings",
     )
     for arquivo in arquivos:
         print(f"Gravado: {arquivo}")

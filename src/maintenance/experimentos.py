@@ -237,6 +237,7 @@ def salvar_experimento(
     casos: int,
     pasta: Path = SAIDA,
     commit: str | None = None,
+    script: str | None = None,
 ) -> list[Path]:
     meta = metadados(
         modo=f"experimento:{nome}",
@@ -254,7 +255,7 @@ def salvar_experimento(
         encoding="utf-8",
     )
     cabecalho = (
-        f"Gerado por `scripts/experimentos/{nome}.py` em {meta['gerado_em']}, commit "
+        f"Gerado por `scripts/experimentos/{script or nome}.py` em {meta['gerado_em']}, commit "
         f"`{meta['commit']}`, conjunto `{meta['dataset']['arquivo']}` ({casos} casos, sha256 "
         f"`{meta['dataset']['sha256']}`). Dados completos no JSON de mesmo nome.\n\n"
     )
