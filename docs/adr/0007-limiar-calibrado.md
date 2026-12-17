@@ -39,6 +39,6 @@ para −3,0 perde-se 1 (`fat-12`, com a fonte certa em 1º lugar) para barrar s�
   (scores de −6,98 a 7,58 entre os que não devem ser respondidos). O limiar barra o claramente
   fora de escopo; o resto depende do LLM e da validação (ADR 0006).
 - O limiar vale para este cross-encoder. Um reranker ajustado mudaria a escala (ADR 0004).
-- Com chunks de 500 (ADR 0001), a curva foi medida de novo em
-  [`2026-12-16_64fffc3_recuperacao`](../resultados/2026-12-16_64fffc3_recuperacao.md): em −3,5,
-  precisão 77,2%, recall 93,8% e F1 0,847, e o limiar foi mantido.
+- Com chunks de 500 (testados e não adotados, ADR 0001), a curva medida em
+  [`2026-12-16_64fffc3_recuperacao`](../resultados/2026-12-16_64fffc3_recuperacao.md) deu, em −3,5,
+  precisão 77,2%, recall 93,8% e F1 0,847: o mesmo joelho.

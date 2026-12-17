@@ -16,25 +16,25 @@ Recuperar em dois estágios: a busca vetorial traz 20 candidatos, e um cross-enc
 reordena; os 5 primeiros acima do limiar (ADR 0007) viram contexto. O score do cross-encoder é
 também o que decide se o LLM é chamado.
 
-Na ablação (99 casos, chunk 500, k = 5):
+Na ablação (99 casos, chunk 1000 como em produção, k = 5):
 
 | Recuperação | recall@5 | nDCG@5 | Consultas que chamam o LLM | Tokens de contexto | p95 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Só vetorial | 92,3% | 0,594 | 99 | 536 | 38 ms |
-| Vetorial + cross-encoder | 96,9% | 0,802 | 79 | 350 | 1465 ms |
+| Só vetorial | 87,7% | 0,625 | 99 | 552 | 38 ms |
+| Vetorial + cross-encoder | 95,4% | 0,838 | 78 | 359 | 2255 ms |
 
 ## Alternativas
 
-- **Só busca vetorial:** 4,6 pontos a menos de recall@5, ordem pior e nenhum score calibrável
+- **Só busca vetorial:** 7,7 pontos a menos de recall@5, ordem pior e nenhum score calibrável
   para o limiar; todas as consultas iriam ao LLM, inclusive as fora de escopo.
 - **Reranqueamento pelo LLM:** custaria uma chamada a mais por consulta e tiraria a
   determinística da decisão de chamar o LLM.
 - **Cross-encoder em todos os trechos:** inviável à medida que a base cresce; 20 candidatos
-  cobrem 98,5% dos casos (recall@20).
+  cobrem 96,9% dos casos (recall@20).
 
 ## Consequências
 
-- A recuperação passa de dezenas de milissegundos para cerca de 1,5 s no p95 em CPU, o maior
+- A recuperação passa de dezenas de milissegundos para cerca de 2,3 s no p95 em CPU, o maior
   custo de latência antes do LLM.
 - O modelo fica em memória (um único worker na API).
 - O limiar trabalha na escala de logits do cross-encoder; trocar o modelo exige recalibrar
