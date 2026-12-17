@@ -32,9 +32,11 @@ medindo recall@k, tokens de contexto (tokenizer do gpt-oss), custo e latência.
   cerca de 50%, porque sem limiar todos os k trechos vão ao LLM.
 - 1000 e 1500 são quase iguais (64 e 63 trechos): a maior seção dos documentos tem 1088
   caracteres, então quase nenhuma é cortada com 1000.
-- 500 é o melhor com k = 5: recall@5 96,9% contra 95,4%, menos tokens e latência menor (o
-  reranker lê textos mais curtos). É o candidato do ADR 0001, que só vira padrão depois da
-  avaliação completa com a Groq.
+- 500 é o melhor na recuperação com k = 5: recall@5 96,9% contra 95,4%, menos tokens e
+  latência menor (o reranker lê textos mais curtos).
+- Mas a recuperação não é o produto: na avaliação completa com a Groq, o chunk 500 respondeu
+  um caso a menos (cobertura 84,8% contra 85,9%; perdeu `calc-02` e `calc-03`, ganhou `adv-01`)
+  e a troca foi desfeita (ADR 0001). Melhorar uma etapa não garante melhorar o sistema.
 
 ## 2. Embeddings: similaridade de cosseno e o mesmo modelo dos dois lados
 

@@ -69,9 +69,14 @@ src/
     ├── curadoria.py            # relatorio_curadoria (inventário × arquivos)
     ├── avaliacao.py            # métricas por etapa: recuperação, geração, alucinação, operação
     ├── juiz.py                 # LLM-juiz de fidelidade (opcional) + prompts/juiz_fidelidade_v1.md
-    └── relatorio_avaliacao.py  # JSON, Markdown e PNG em docs/resultados/
+    ├── relatorio_avaliacao.py  # JSON, Markdown e PNG em docs/resultados/
+    ├── experimentos.py         # índices de experimento, ablação, recalibração do limiar
+    └── treino_reranker.py      # perguntas sintéticas, pares com negativos difíceis, treino
 scripts/                        # CLIs finas sobre os módulos acima
 docs/resultados/                # relatórios de avaliação versionados + README com as decisões
+docs/resultados/experimentos/   # relatórios dos experimentos da fase 2
+docs/ml.md, docs/adr/           # conceitos e conclusões dos experimentos; decisões (ADRs)
+data/treino_reranker/           # perguntas sintéticas, metadados da geração e pares do treino
 tests/                          # 130 testes
 deploy/                         # compose.yaml, Caddyfile, cloud-init.yaml, .env.example, README
 ```
@@ -199,6 +204,7 @@ Interface (`web/`):
 - `maintenance/relatorio_avaliacao.py`: grava `docs/resultados/AAAA-MM-DD_<commit>[_recuperacao].{json,md}` e `_limiar.png` (matplotlib, extra `avaliacao`). O commit leva `-sujo` se houver alterações não commitadas.
 - Scripts: `index_documents.py`, `sync_documents.py` (`--intervalo`), `curadoria.py` (sai com 1 se houver pendências), `relatorio_qualidade.py`, `avaliar.py` (`--sem-llm`, `--juiz`, `--modelo`, `--limiar`, `--rotulo`), `avaliar_modelos.py` (comparação de modelos; salva em `data/avaliacao/resultados/`, fora do Git).
 - A avaliação com o LLM roda só localmente (chave no `.env`); por decisão do mantenedor, a chave da Groq não vai para o GitHub Actions.
+- Experimentos (`maintenance/experimentos.py`, `scripts/experimentos/`, extra `avaliacao`; nenhum chama a Groq, exceto a geração de perguntas sintéticas): `construir_indice` indexa os documentos numa coleção nova em `data/experimentos/` (fora do Git) com o modelo e o chunk pedidos; `ablacao.py`, `embeddings.py` (`--chunk`), `busca_hibrida.py`, `reranker_gerar_perguntas.py` (qwen, prompt `prompts/gerar_perguntas_v1.md`, descarta perguntas com cosseno ≥ 0,85 contra a avaliação) e `reranker_ajuste.py` (pares com até 4 negativos difíceis, divisão 70/15/15 por trecho, treino BCE num laço de PyTorch, pesos em `data/modelos/`, fora do Git). O laço é manual porque o `CrossEncoderTrainer` exige o pacote `datasets`, que importa o pandas, cuja DLL o Smart App Control bloqueia nesta máquina.
 
 ## 8. Configuração (variáveis de ambiente)
 
@@ -310,6 +316,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Rastreamento de tokens e custo por consulta, orçamento diário (fase 1.1).
 - Avaliação por etapa com 99 casos; linha de base da recuperação e calibração do limiar em `docs/resultados/` (recall@5 95,4%, MRR 0,855, nDCG@5 0,838).
 - Linha de base da geração (2026-12-16, `2832fbd`, `gpt-oss-120b`): cobertura 85,9%, conteúdo 75,0%, recusa correta 94,1%, 2 falsos positivos em 34, 0 respostas com conteúdo proibido, 0 erros; US$ 0,000440 por consulta.
+- Experimentos da fase 2 (2026-12-16/17; `scripts/experimentos/`, `docs/ml.md`, ADRs 0001–0004): ablação de chunk/top-k/reranker, comparação de embeddings, busca híbrida (atrás de `NEXUS_BUSCA_HIBRIDA`) e ajuste fino do reranker. Nenhuma mudança virou padrão: o chunk 500 perdeu 1 caso na avaliação completa (cobertura 84,8% × 85,9%), o reranker ajustado piorou no teste sintético, e os embeddings e a busca híbrida não melhoraram o recall@5 final.
 - Artefatos de deploy na OCI e CI/CD.
 
 ### Ainda não executado

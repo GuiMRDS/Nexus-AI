@@ -25,13 +25,12 @@ LLM é a lista **depois** do reranker, e ali nenhum vence:
 | 500 | e5-small | 92,3% | 98,5% | 95,4% | 0,843 | 0,789 | 21 ms |
 
 Com chunk 1000, o e5-small ganha 1 caso no recall@5 final, mas MRR e nDCG@5 caem um pouco: falha
-na segunda condição. Com chunk 500, que é o candidato da ablação (ADR 0001), o e5-small perde no
+na segunda condição. Com chunk 500, que era o candidato da ablação (ADR 0001), o e5-small perde no
 recall@5. O bge-m3 é 10 vezes mais lento por consulta e piora o resultado final.
 
 ## Alternativas
 
-- **e5-small com chunk 1000:** rejeitado pela regra (MRR e nDCG@5 menores), e o chunk 1000 deve
-  ser trocado.
+- **e5-small com chunk 1000:** rejeitado pela regra (MRR e nDCG@5 menores).
 - **bge-m3:** rejeitado (recall@5 final menor, 1024 dimensões, 170 ms por consulta em CPU).
 - **Medir só a busca vetorial:** levaria a escolher o bge-m3. O reranker reordena os 20
   candidatos; ganhar no recall@20 só ajuda se o caso estava fora dos 20.
@@ -39,7 +38,7 @@ recall@5. O bge-m3 é 10 vezes mais lento por consulta e piora o resultado final
 ## Consequências
 
 - Nenhuma reindexação nem download novo em produção.
-- A truncagem em 128 tokens continua; com chunk 500 ela cai para 5,6% dos trechos.
+- A truncagem em 128 tokens continua (7,8% dos trechos com chunk 1000; 5,6% com 500).
 - A linha "consulta e5 × índice MiniLM" (recall@5 vetorial de 49,2%) fica como prova de que o
   modelo da consulta e o do índice precisam ser o mesmo (explicação em `docs/ml.md`).
 - O `EmbeddingService` já aplica os prefixos `query: `/`passage: ` do e5, para uma troca futura.

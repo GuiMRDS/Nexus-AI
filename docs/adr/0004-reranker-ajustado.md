@@ -17,7 +17,8 @@ Desenho combinado antes de treinar:
   com a resposta curta copiada literalmente do texto. O gerador não vê a avaliação.
 - **Vazamento:** perguntas com cosseno ≥ 0,85 (MiniLM) contra qualquer pergunta da avaliação são
   descartadas. Foram 29 de 153; sobraram 124.
-- **Pares:** o positivo é o trecho (chunk 500) que contém a resposta curta. Até 4 negativos
+- **Pares:** o positivo é o trecho (chunk 500, o candidato da ablação na época; o ADR 0001 depois
+  manteve 1000) que contém a resposta curta. Até 4 negativos
   difíceis entre os 10 primeiros do pipeline atual, tirando os que contêm a resposta, para não
   ensinar que um trecho correto é errado.
 - **Divisão:** 70/15/15 **por trecho positivo**, estratificada por arquivo, semente 42. Todas as

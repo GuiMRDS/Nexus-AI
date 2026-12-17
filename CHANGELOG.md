@@ -51,3 +51,27 @@ Mudanças relevantes por fase. Números vêm dos relatórios em `docs/resultados
   8.107 ms; US$ 0,000440 por consulta.
 - Pontos fracos medidos: cálculo (cobertura 37,5%, dívida 2) e a tabela de contatos
   (dívida 13). A saída em modo strict eliminou os 502 da rodada parcial.
+
+## Fase 2 — Fundamentos de ML (2026-12-16 a 2026-12-17)
+
+Experimentos em `scripts/experimentos/`, relatórios em `docs/resultados/experimentos/`,
+explicações em `docs/ml.md` e decisões em `docs/adr/`.
+
+- **Ablação** (chunk 500/1000/1500 × top-k 3/5/8 × com e sem reranker): sem o reranker o
+  recall@5 cai 7 a 8 pontos e os tokens de contexto sobem cerca de 50%. Chunk 500 com k = 5:
+  recall@5 96,9% contra 95,4%, 350 tokens de contexto contra 359 e p95 da recuperação de
+  1465 ms contra 2255 ms. Na avaliação completa com a Groq, porém, a cobertura caiu de
+  85,9% para 84,8% (`calc-02` e `calc-03` perdidos, `adv-01` ganho), e a troca foi desfeita:
+  o chunk continua com 1000 (ADR 0001).
+- **Embeddings:** `multilingual-e5-small` e `bge-m3` recuperam mais antes do reranker, mas
+  nenhum vence o MiniLM depois dele; o MiniLM fica (ADR 0003). Consultar um índice MiniLM
+  com o e5 derruba o recall@5 vetorial para 49,2%: o modelo precisa ser o mesmo dos dois lados.
+- **Busca híbrida** (BM25 + vetorial com Reciprocal Rank Fusion) atrás de
+  `NEXUS_BUSCA_HIBRIDA`: recall@20 96,9% → 98,5% e MRR 0,855 → 0,870, mas recall@5
+  empatado em 95,4%; pela regra combinada, fica desligada (ADR 0002).
+- **Reranker ajustado** com 124 perguntas sintéticas (geradas pelo `qwen3.8-27b`, 29
+  descartadas por semelhança com a avaliação), divisão por trecho e treino em CPU: ganhou no
+  conjunto oficial, mas o MRR no teste sintético caiu de 0,905 para 0,863; rejeitado por
+  overfitting (ADR 0004).
+- `EmbeddingService` aplica os prefixos `query: `/`passage: ` dos modelos e5; o chunking aceita
+  até 2000 caracteres.
