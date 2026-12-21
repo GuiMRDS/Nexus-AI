@@ -99,7 +99,11 @@ def _formas(valor: float) -> set[str]:
 
 def numeros_derivados(calculos: Iterable[CalculoFeito], permitidos: set[str]) -> set[str]:
     """Resultados de contas cujos operandos têm respaldo (nos trechos, na pergunta ou em
-    outra conta já aceita). Uma conta com número inventado não gera derivado nenhum."""
+    outra conta já aceita). Uma conta com número inventado não gera derivado nenhum.
+
+    As constantes (1, 12, 100) usadas numa conta aceita também passam a valer no texto:
+    "79,90 * 12 = 958,80" pode ser escrito como "R$ 958,80 em 12 meses". Fora de uma
+    conta aceita, continuam sem respaldo."""
     aceitos: set[str] = set()
     pendentes = list(calculos)
     mudou = True
@@ -109,6 +113,8 @@ def numeros_derivados(calculos: Iterable[CalculoFeito], permitidos: set[str]) ->
         for calculo in list(pendentes):
             if all(_formas(float(op)) & base for op in calculo.operandos):
                 aceitos |= _formas(calculo.resultado)
+                for op in calculo.operandos:
+                    aceitos |= _formas(float(op)) & CONSTANTES_CALCULO
                 pendentes.remove(calculo)
                 mudou = True
     return aceitos
