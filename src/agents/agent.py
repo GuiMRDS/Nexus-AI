@@ -3,7 +3,7 @@ from functools import lru_cache
 from typing import Any
 from uuid import uuid4
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from agents.contacts import carregar_contatos
 from agents.ferramentas import Calculo, ErroCalculo, calcular, formatar_resultado
@@ -243,6 +243,8 @@ def _gerar(
         raise SaidaInvalida("O agente não retornou uma resposta estruturada.")
     esquema = esquema_resposta()
     if not isinstance(structured_response, esquema):
+        if isinstance(structured_response, BaseModel):
+            structured_response = structured_response.model_dump()
         try:
             structured_response = esquema.model_validate(structured_response)
         except ValidationError as exc:

@@ -171,9 +171,16 @@ def get_calculadora_cadeia() -> bool:
 
     O LLM devolve, junto da resposta, as expressões das contas que fez; o código as
     calcula e os resultados entram na validação como números derivados (dívida 2),
-    sem o laço do agente com ferramentas (ADR 0009).
+    sem o laço do agente com ferramentas. Ligada por padrão desde a avaliação completa
+    (ADR 0009); 0/false/nao/off desliga.
     """
-    return _ligado("NEXUS_CALCULADORA_CADEIA")
+    return os.getenv("NEXUS_CALCULADORA_CADEIA", "1").strip().casefold() not in {
+        "0",
+        "false",
+        "nao",
+        "não",
+        "off",
+    }
 
 
 def get_agente_ferramentas() -> bool:

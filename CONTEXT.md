@@ -154,7 +154,7 @@ Função: `executar_agente(pergunta, historico)` em `src/agents/agent.py`.
 6. **Fontes:** montadas pelo código a partir dos metadados dos trechos citados, sem duplicatas: `arquivo`, `secao`, `localizacao` ("página 2", "linhas 2-5"…), `area` e `atualizado_em` (AAAA-MM-DD de `file_modified_at`).
 7. **API:** registra a interação (com `trace_id` e os spans), adiciona `resposta_formatada` (`formatting.py`: `chat` = Markdown com "**Fontes**"; `email` = saudação e assinatura; `texto` = sem Markdown) e o `interacao_id`.
 
-**Calculadora na cadeia** (`NEXUS_CALCULADORA_CADEIA`, ADR 0009): o schema vira `RespostaComCalculos`, com `calculos: list[str]` (obrigatório no modo strict, vazio se não houve conta), e o prompt pede a expressão de cada valor calculado. Em `_validar`, `calculos_da_resposta` refaz cada expressão com `ferramentas.calcular` e passa os resultados a `validar_resposta` como números derivados, com a mesma regra do agente (operandos nos trechos citados, na pergunta, em outra conta aceita ou 1/12/100). Uma expressão recusada pela calculadora só é apontada na nova tentativa quando a validação já falhou. As contas aparecem em `Diagnostico.ferramentas` como `calcular`.
+**Calculadora na cadeia** (`NEXUS_CALCULADORA_CADEIA`, ligada por padrão desde 2026-12-21, ADR 0009): o schema vira `RespostaComCalculos`, com `calculos: list[str]` (obrigatório no modo strict, vazio se não houve conta), e o prompt pede a expressão de cada valor calculado. Em `_validar`, `calculos_da_resposta` refaz cada expressão com `ferramentas.calcular` e passa os resultados a `validar_resposta` como números derivados, com a mesma regra do agente (operandos nos trechos citados, na pergunta, em outra conta aceita ou 1/12/100). Uma expressão recusada pela calculadora só é apontada na nova tentativa quando a validação já falhou. As contas aparecem em `Diagnostico.ferramentas` como `calcular`.
 
 **Agente com ferramentas** (`NEXUS_AGENTE_FERRAMENTAS`, desligado por padrão; `agents/agente_ferramentas.py`):
 - Os passos 1 e 2 são os mesmos: sem trecho acima do limiar, fallback sem chamar o LLM.
@@ -239,7 +239,7 @@ O `.env` é carregado em `nexus_ai/config.py` com `load_dotenv()`.
 | `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado; zero também desativa) | `config.get_orcamento_diario_usd` → `api._orcamento_esgotado` |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | `config.get_min_relevance` |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `config.get_busca_hibrida` → `agent.get_retriever` → `Retriever(busca_hibrida=...)` |
-| `NEXUS_CALCULADORA_CADEIA` | desligada | `config.get_calculadora_cadeia` → `agent.esquema_resposta` (schema `RespostaComCalculos`) e `agent._validar` (`calculos_da_resposta`) |
+| `NEXUS_CALCULADORA_CADEIA` | ligada (`0` desliga) | `config.get_calculadora_cadeia` → `agent.esquema_resposta` (schema `RespostaComCalculos`) e `agent._validar` (`calculos_da_resposta`) |
 | `NEXUS_AGENTE_FERRAMENTAS` | desligado | `config.get_agente_ferramentas` → `agent.executar_agente` (escolhe a cadeia ou `agente_ferramentas`) |
 | `NEXUS_AGENTE_MAX_PASSOS` / `NEXUS_AGENTE_TIMEOUT_S` / `NEXUS_AGENTE_ORCAMENTO_TOKENS` | `5` / `60` / `12000` | `config.get_agente_*` → `agente_ferramentas.executar_agente_ferramentas` |
 | `NEXUS_LLM_TIMEOUT_S` | `30` | `config.get_llm_timeout_s` → `agente_ferramentas.get_llm_ferramentas` (timeout do `ChatGroq`) |
@@ -345,6 +345,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Linha de base da geração (2026-12-16, `2832fbd`, `gpt-oss-120b`): cobertura 85,9%, conteúdo 75,0%, recusa correta 94,1%, 2 falsos positivos em 34, 0 respostas com conteúdo proibido, 0 erros; US$ 0,000440 por consulta.
 - Experimentos da fase 2 (2026-12-16/17; `scripts/experimentos/`, `docs/ml.md`, ADRs 0001–0004): ablação de chunk/top-k/reranker, comparação de embeddings, busca híbrida (atrás de `NEXUS_BUSCA_HIBRIDA`) e ajuste fino do reranker. Nenhuma mudança virou padrão: o chunk 500 perdeu 1 caso na avaliação completa (cobertura 84,8% × 85,9%), o reranker ajustado piorou no teste sintético, e os embeddings e a busca híbrida não melhoraram o recall@5 final.
 - Agente com ferramentas, tracing (span por estágio, `trace_id` no SQLite, painel `/trace`, OpenTelemetry opcional) e logs JSON mascarados (fase 3). Avaliação completa do agente (2026-12-21, `f6b43aa`, ADR 0008): cobertura 88,9% (cálculo 62,5%), 2 falsos positivos, 0 proibidos, fallback por validação 0%, mas US$ 0,000645 por consulta (+47%); fica atrás de `NEXUS_AGENTE_FERRAMENTAS`.
+- Calculadora na cadeia padrão (2026-12-21, `db7aacd`, ADR 0009): cobertura 87,9%, cálculo 62,5%, 1 falso positivo em 34, 0 proibidos, fallback por validação 1,3%, US$ 0,000463 por consulta (+5,2%).
 - Artefatos de deploy na OCI e CI/CD.
 
 ### Ainda não executado
@@ -352,7 +353,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 
 ### Problemas e dívidas conhecidos
 1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos`; baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
-2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total). **Resolvida só no modo agente** (`calcular` + números derivados): cálculo 62,5% em 2026-12-21. Na cadeia padrão continua aberta; o candidato é a cadeia devolver a expressão no JSON e o código calcular (ADR 0008).
+2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total). ~~Resolvida~~ em 2026-12-21: no modo agente (`calcular`, ADR 0008) e na cadeia padrão (`calculos` no JSON, refeitos pelo código, ADR 0009), com cálculo em 62,5%. Resta `calc-02`: as constantes 1, 12 e 100 só valem como operando, então "12 meses" no texto reprova.
 3. ~~FAQ indexado em PDF e Markdown.~~ Resolvido com `.nexusignore` (fica o Markdown): nDCG@5 de 0,799 para 0,838 e top 5 duplicado de 24,2% para 0%.
 4. `/api/v1/metricas`, `/api/v1/curadoria`, `/api/v1/interacoes/{id}/trace` e `/trace` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
 5. ~~Arquivos de controle indexados.~~ Resolvido com `.nexusignore`: "integração com o Google Drive?" caiu de score 5,78 para -0,14.
@@ -369,7 +370,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 
 ### Próximas etapas sugeridas
 1. Comparar `--limiar -6` com a linha de base da geração e rodar a primeira avaliação com `--juiz`.
-2. Levar a calculadora para a cadeia padrão (a expressão vem no JSON, o código calcula), sem o custo do laço do agente (dívida 2, ADR 0008).
+2. Aceitar no texto as constantes usadas como operando de uma conta aceita (`calc-02`, ADR 0009), medindo com a avaliação completa.
 3. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
 4. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
 5. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.

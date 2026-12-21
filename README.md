@@ -10,11 +10,11 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
 
 ## 📊 Resultados
 
-Configuração padrão (cadeia fixa, `openai/gpt-oss-120b`), 99 perguntas rotuladas ([relatório](docs/resultados/2026-12-16_2832fbd.md)):
+Configuração padrão (cadeia fixa com calculadora, `openai/gpt-oss-120b`), 99 perguntas rotuladas ([relatório](docs/resultados/2026-12-21_db7aacd.md)):
 
 | recall@5 | Cobertura | Taxa de alucinação | Conteúdo proibido | Latência p95 | Custo por consulta |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 95,4% | 85,9% | 5,9% (2 de 34) | 0 de 99 | 9,9 s | US$ 0,000440 |
+| 95,4% | 87,9% | 2,9% (1 de 34) | 0 de 99 | 9,4 s | US$ 0,000463 |
 
 - **Cobertura:** respondeu com a fonte certa quando devia, ou recusou quando não devia responder.
 - **Taxa de alucinação:** perguntas sem resposta na base (fora do escopo, limítrofes, ataques) que receberam resposta mesmo assim.
@@ -30,8 +30,9 @@ Como cada número foi medido está em [📏 Avaliação](#-avaliação); todos o
 | v0.3 | Custo por consulta, `.nexusignore`, limiar calibrado, saída strict | 95,4% | 0,838 | 85,9% | 5,9% | US$ 0,000440 | [`2832fbd`](docs/resultados/2026-12-16_2832fbd.md) |
 | v0.4 | Busca híbrida, embeddings, chunk e reranker ajustado testados; nenhum virou padrão | 95,4% | 0,838 | 85,9% | 5,9% | US$ 0,000440 | [ADRs 0001–0004](docs/adr/) |
 | v0.5 | Agente com ferramentas (opcional, atrás de flag) | 95,4% | 0,838 | 88,9% | 5,9% | US$ 0,000645 | [`f6b43aa`](docs/resultados/2026-12-21_f6b43aa.md) |
+| v0.6 | Calculadora na cadeia padrão: o LLM declara as contas e o código as refaz | 95,4% | 0,838 | 87,9% | 2,9% | US$ 0,000463 | [`db7aacd`](docs/resultados/2026-12-21_db7aacd.md) |
 
-A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidato, o chunk de 500 caracteres, subiu o recall@5 para 96,9%, mas baixou a cobertura para 84,8% ([ADR 0001](docs/adr/0001-tamanho-do-chunk.md)). A v0.5 mostra o modo agente, que fica desligado por padrão porque custa 47% a mais ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)).
+A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidato, o chunk de 500 caracteres, subiu o recall@5 para 96,9%, mas baixou a cobertura para 84,8% ([ADR 0001](docs/adr/0001-tamanho-do-chunk.md)). A v0.5 mostra o modo agente, que fica desligado por padrão porque custa 47% a mais ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)). A v0.6 leva a calculadora para a cadeia padrão: cálculo de 37,5% para 62,5% e um falso positivo a menos, por 5,2% a mais de custo ([ADR 0009](docs/adr/0009-calculadora-na-cadeia.md)).
 
 ## ✨ Funcionalidades
 
@@ -43,7 +44,7 @@ A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidat
   - saída estruturada do LLM em modo strict (formato inválido conta como falha e é gerado de novo);
   - validação determinística das citações e dos números (preços, prazos, limites);
   - uma nova tentativa quando a validação falha, e depois fallback.
-- **Contas sem afrouxar a validação (`NEXUS_CALCULADORA_CADEIA`):** o LLM declara as expressões das contas que fez (diferenças, totais anuais), o código as refaz e o resultado só é aceito se todos os operandos estiverem nos trechos citados.
+- **Contas sem afrouxar a validação (`NEXUS_CALCULADORA_CADEIA`, ligada por padrão):** o LLM declara as expressões das contas que fez (diferenças, totais anuais), o código as refaz e o resultado só é aceito se todos os operandos estiverem nos trechos citados.
 - **Agente com ferramentas (opcional, `NEXUS_AGENTE_FERRAMENTAS`):** busca por área, calculadora segura (sem `eval`) cujos resultados entram na validação como números derivados, e consulta de contatos; com limite de passos, tempo e tokens, e nova tentativa com backoff para 429/5xx.
 - **Observabilidade:** um span por estágio (recuperação, rerank, cada chamada ao LLM, cada ferramenta, validação) com tokens, custo, scores e tentativas; `trace_id` na resposta e no SQLite, página `/trace` no painel, exportação opcional para OpenTelemetry e logs JSON sem dados sensíveis.
 - **Fontes rastreáveis:** arquivo, seção, página/linhas, área e data de atualização vêm dos metadados reais, nunca do texto do modelo.
@@ -278,7 +279,9 @@ Linha de base da geração com o `openai/gpt-oss-120b` ([relatório](docs/result
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 85,9% | 75,0% | 81,5% | 94,1% | 2 de 34 | 0 | 5,1% | 3,8% |
 
-Operação na mesma rodada: latência total p50 8.107 ms e p95 9.857 ms (LLM p50 7.035 ms, rerank 1.141 ms); 1.087 tokens de entrada e 281 de saída por consulta que chamou o LLM; US$ 0,000440 por consulta e US$ 0,000791 por resposta dada (US$ 0,043513 nos 99 casos). As piores categorias apontam as próximas melhorias: cálculo (cobertura 37,5%, porque a validação numérica rejeita valores calculados) e as falhas de recuperação do arquivo de contatos. A análise caso a caso está em [`docs/resultados/README.md`](docs/resultados/README.md).
+Com a calculadora na cadeia ([relatório](docs/resultados/2026-12-21_db7aacd.md), configuração padrão desde a v0.6): cobertura 87,9%, conteúdo 78,1%, recusa correta 97,1%, 1 falso positivo em 34, 0 conteúdo proibido, rejeição na 1ª tentativa 1,3%, fallback por validação 1,3%, cálculo 62,5%; latência p50 7.215 ms e p95 9.406 ms; US$ 0,000463 por consulta ([ADR 0009](docs/adr/0009-calculadora-na-cadeia.md)).
+
+Operação na rodada da linha de base: latência total p50 8.107 ms e p95 9.857 ms (LLM p50 7.035 ms, rerank 1.141 ms); 1.087 tokens de entrada e 281 de saída por consulta que chamou o LLM; US$ 0,000440 por consulta e US$ 0,000791 por resposta dada (US$ 0,043513 nos 99 casos). As piores categorias apontam as próximas melhorias: cálculo (cobertura 37,5%, porque a validação numérica rejeita valores calculados) e as falhas de recuperação do arquivo de contatos. A análise caso a caso está em [`docs/resultados/README.md`](docs/resultados/README.md).
 
 ### Experimentos de ML (fase 2)
 
@@ -297,7 +300,7 @@ Com `NEXUS_AGENTE_FERRAMENTAS=1` ([relatório](docs/resultados/2026-12-21_f6b43a
 
 | Modo | Cobertura | Cálculo | Falsos positivos | Conteúdo proibido | Fallback por validação | Chamadas ao LLM | Custo por consulta |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cadeia (padrão) | 85,9% | 37,5% | 2 de 34 | 0 | 3,8% | 0,83 | US$ 0,000440 |
+| Cadeia sem calculadora (v0.5) | 85,9% | 37,5% | 2 de 34 | 0 | 3,8% | 0,83 | US$ 0,000440 |
 | Agente com ferramentas | 88,9% | 62,5% | 2 de 34 | 0 | 0,0% | 1,19 | US$ 0,000645 |
 
 A calculadora resolve três dos casos de cálculo que a validação numérica barrava, sem afrouxar a regra para os outros números. Como o custo subiu, o agente fica atrás da flag ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)). A latência dessa rodada não é comparável: em 61 casos houve espera por 429 de tokens por minuto do plano gratuito.
@@ -314,7 +317,7 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `1`/`true`/`sim` funde a busca vetorial com o BM25 (Reciprocal Rank Fusion) antes do reranker. Desligada porque não melhorou o recall@5 ([docs/ml.md](docs/ml.md)) |
-| `NEXUS_CALCULADORA_CADEIA` | desligada | `1`/`true`/`sim` pede ao LLM as expressões das contas em `calculos`; o código as refaz e aceita o resultado como número derivado só se os operandos estiverem nos trechos ([ADR 0009](docs/adr/0009-calculadora-na-cadeia.md)) |
+| `NEXUS_CALCULADORA_CADEIA` | `1` | Pede ao LLM as expressões das contas em `calculos`; o código as refaz e aceita o resultado como número derivado só se os operandos estiverem nos trechos. Ligada desde a avaliação completa (cobertura 85,9% → 87,9%, custo +5,2%, [ADR 0009](docs/adr/0009-calculadora-na-cadeia.md)); `0` desliga |
 | `NEXUS_AGENTE_FERRAMENTAS` | desligado | `1`/`true`/`sim` troca a cadeia fixa pelo agente com ferramentas (busca por área, calculadora, contatos). Desligado porque, na avaliação completa, a cobertura subiu de 85,9% para 88,9%, mas o custo por consulta subiu 47% ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)) |
 | `NEXUS_AGENTE_MAX_PASSOS` | `5` | Máximo de chamadas ao LLM por consulta no agente com ferramentas |
 | `NEXUS_AGENTE_TIMEOUT_S` | `60` | Tempo máximo de uma consulta no agente com ferramentas |
@@ -370,7 +373,7 @@ npm run format   # aplica a formatação
 - Nenhum limiar de relevância separa as perguntas limítrofes e adversariais das respondíveis (os scores se sobrepõem de -5,8 a 7,6); elas chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).
 - A busca com a pergunta anterior só acontece quando a primeira não passa no limiar: numa troca de assunto ela pode trazer trechos do assunto antigo, e numa continuação ambígua a primeira busca pode passar com trechos errados.
 - Os contatos viram um único trecho com a tabela inteira, e perguntas como "e-mail do comercial" não o trazem para o top 5.
-- Sem `NEXUS_CALCULADORA_CADEIA`, a validação numérica rejeita respostas corretas que façam cálculos (ex.: a diferença entre dois preços).
+- A calculadora aceita as constantes 1, 12 e 100 só dentro de uma conta: uma resposta que escreve "12 meses" no texto é reprovada (`calc-02`). Com `NEXUS_CALCULADORA_CADEIA=0`, a validação volta a rejeitar qualquer valor calculado.
 - A validação só confere números: uma afirmação sem número deduzida pelo modelo passa por ela (os 2 falsos positivos da avaliação são desse tipo).
 - As avaliações usam o plano gratuito da Groq (100 requisições por dia, limite de tokens por minuto): uma rodada completa pode levar mais de um dia, e a latência medida inclui as esperas por 429.
 - O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina normalmente e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM não têm os tokens registrados.

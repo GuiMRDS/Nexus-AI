@@ -276,7 +276,8 @@ def test_outros_erros_do_llm_continuam_subindo(configurar):
 PRECOS = "O plano Pro custa 79,90 por mês e o Empresarial custa 249,90 por mês."
 
 
-def test_calculadora_desligada_rejeita_valor_calculado(configurar):
+def test_calculadora_desligada_rejeita_valor_calculado(configurar, monkeypatch):
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "0")
     configurar(
         [passage(PRECOS, 5.0)],
         RespostaGerada(
@@ -376,6 +377,8 @@ def test_calculadora_aponta_expressao_invalida_na_nova_tentativa(configurar, mon
 
 def test_esquema_e_prompt_seguem_a_flag(monkeypatch):
     monkeypatch.delenv("NEXUS_CALCULADORA_CADEIA", raising=False)
+    assert agent_module.esquema_resposta() is RespostaComCalculos
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "0")
     assert agent_module.esquema_resposta() is RespostaGerada
     monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "sim")
     assert agent_module.esquema_resposta() is RespostaComCalculos
