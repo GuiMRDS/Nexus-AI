@@ -11,6 +11,7 @@ Todo número citado no `README.md` do projeto sai de um arquivo desta pasta.
 | [2026-12-16_2832fbd](2026-12-16_2832fbd.md) | `2832fbd` | completo | Linha de base v0.2 da geração com `openai/gpt-oss-120b`, saída estruturada em modo strict, limiar −3,5 |
 | [2026-12-16_64fffc3_recuperacao](2026-12-16_64fffc3_recuperacao.md) | `64fffc3` | recuperação | Chunks de 500 caracteres (71 trechos): recall@5 96,9%, MRR 0,861 |
 | [2026-12-17_74dd981](2026-12-17_74dd981.md) | `74dd981` | completo | Chunks de 500: cobertura 84,8% contra 85,9%; troca desfeita (ADR 0001) |
+| [2026-12-21_f6b43aa](2026-12-21_f6b43aa.md) | `f6b43aa` | completo | Agente com ferramentas (`NEXUS_AGENTE_FERRAMENTAS=1`): cobertura 88,9%, cálculo 62,5%, US$ 0,000645 por consulta (+47%); fica atrás da flag (ADR 0008). Retomada de uma rodada de 2026-12-18 |
 
 Experimentos da fase 2 (ablação, embeddings, busca híbrida, reranker ajustado) ficam em
 [`experimentos/`](experimentos/), explicados em [`docs/ml.md`](../ml.md); as decisões estão em

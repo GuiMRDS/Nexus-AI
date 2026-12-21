@@ -22,7 +22,7 @@ WORKDIR /app
 
 # Dependências antes do código, para aproveitar o cache de camadas.
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project --extra oci
+RUN uv sync --frozen --no-dev --no-install-project --extra oci --extra observabilidade
 
 # Modelos de embeddings e reranqueamento já ficam na imagem: o container não
 # depende do Hugging Face para subir e a primeira pergunta não espera download.

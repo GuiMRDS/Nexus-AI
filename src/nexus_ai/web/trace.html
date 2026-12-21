@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nexus · Trace da interação</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23121212'/%3E%3Cpath d='M9 23V9l14 14V9' stroke='%23ccff00' stroke-width='3' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/static/trace.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="head">
+        <a class="back" href="/">← Chat</a>
+        <h1>Trace da interação</h1>
+        <form class="lookup" id="lookup">
+          <label for="id-input" class="label">interacao_id</label>
+          <input id="id-input" name="id" autocomplete="off" spellcheck="false" />
+          <button type="submit">Abrir</button>
+        </form>
+      </header>
+
+      <p class="message" id="message" role="status">Informe o identificador da interação.</p>
+
+      <section id="content" hidden>
+        <p class="question" id="question"></p>
+        <dl class="tiles" id="tiles"></dl>
+
+        <h2>Estágios</h2>
+        <p class="hint">
+          Barras na linha do tempo da consulta. Passe o mouse para ver os atributos de cada estágio.
+        </p>
+        <div class="waterfall" id="waterfall" role="img" aria-describedby="spans-caption"></div>
+
+        <h2>Ferramentas</h2>
+        <div id="tools"></div>
+
+        <h2>Tabela</h2>
+        <table class="table">
+          <caption id="spans-caption">
+            Todos os estágios com início, duração e atributos.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Estágio</th>
+              <th scope="col" class="num">Início (ms)</th>
+              <th scope="col" class="num">Duração (ms)</th>
+              <th scope="col">Atributos</th>
+            </tr>
+          </thead>
+          <tbody id="spans"></tbody>
+        </table>
+      </section>
+    </main>
+    <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+    <script src="/static/trace.js"></script>
+  </body>
+</html>

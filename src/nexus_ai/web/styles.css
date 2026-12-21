@@ -2039,3 +2039,8 @@ a {
     transform: none;
   }
 }
+
+/* Link para a página de trace (/trace?id=...). */
+.act.trace-link {
+  text-decoration: none;
+}

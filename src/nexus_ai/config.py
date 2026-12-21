@@ -160,3 +160,69 @@ def get_busca_hibrida() -> bool:
     melhorar o recall@5 sem piorar a latência p95 em mais de 20% (docs/ml.md).
     """
     return os.getenv("NEXUS_BUSCA_HIBRIDA", "").strip().casefold() in {"1", "true", "sim", "on"}
+
+
+def _ligado(nome: str) -> bool:
+    return os.getenv(nome, "").strip().casefold() in {"1", "true", "sim", "on"}
+
+
+def get_agente_ferramentas() -> bool:
+    """Usa o agente com ferramentas (fase 3) em vez da cadeia fixa, em NEXUS_AGENTE_FERRAMENTAS.
+
+    Desligado por padrão: só substitui a cadeia se a avaliação completa não piorar
+    cobertura, alucinação e custo (docs/adr/).
+    """
+    return _ligado("NEXUS_AGENTE_FERRAMENTAS")
+
+
+def _positivo(nome: str, padrao: float) -> float:
+    value = _float_opcional(nome)
+    if value is None:
+        return padrao
+    if value <= 0:
+        raise ValueError(f"{nome} deve ser maior que zero.")
+    return value
+
+
+def get_agente_max_passos() -> int:
+    """Máximo de chamadas ao LLM por consulta no agente com ferramentas (NEXUS_AGENTE_MAX_PASSOS)."""
+    return int(_positivo("NEXUS_AGENTE_MAX_PASSOS", 5))
+
+
+def get_llm_timeout_s() -> float:
+    """Tempo máximo de cada chamada ao LLM, em segundos (NEXUS_LLM_TIMEOUT_S)."""
+    return _positivo("NEXUS_LLM_TIMEOUT_S", 30)
+
+
+def get_agente_timeout_s() -> float:
+    """Tempo máximo de uma consulta no agente com ferramentas (NEXUS_AGENTE_TIMEOUT_S)."""
+    return _positivo("NEXUS_AGENTE_TIMEOUT_S", 60)
+
+
+def get_agente_orcamento_tokens() -> int:
+    """Tokens (entrada + saída) por consulta no agente com ferramentas (NEXUS_AGENTE_ORCAMENTO_TOKENS)."""
+    return int(_positivo("NEXUS_AGENTE_ORCAMENTO_TOKENS", 12000))
+
+
+def get_otel_exportador() -> str | None:
+    """Espelha os spans no OpenTelemetry: `console` ou `otlp` (NEXUS_OTEL_EXPORTADOR).
+
+    Vazio desliga o OpenTelemetry; os spans continuam no SQLite e no painel.
+    """
+    value = os.getenv("NEXUS_OTEL_EXPORTADOR", "").strip().casefold()
+    if not value:
+        return None
+    if value not in {"console", "otlp"}:
+        raise ValueError("NEXUS_OTEL_EXPORTADOR deve ser console ou otlp.")
+    return value
+
+
+def get_logs_json() -> bool:
+    """Logs da aplicação em JSON, uma linha por evento (NEXUS_LOGS_JSON; padrão ligado)."""
+    return os.getenv("NEXUS_LOGS_JSON", "1").strip().casefold() not in {
+        "0",
+        "false",
+        "nao",
+        "não",
+        "off",
+    }

@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS interacoes (
     tokens_saida INTEGER,
     chamadas_llm INTEGER,
     custo_usd REAL,
-    motivo_fallback TEXT
+    motivo_fallback TEXT,
+    trace_id TEXT,
+    trace TEXT
 );
 CREATE TABLE IF NOT EXISTS feedback (
     interacao_id TEXT PRIMARY KEY REFERENCES interacoes(id),
@@ -56,6 +58,9 @@ _COLUNAS_NOVAS = {
     "chamadas_llm": "INTEGER",
     "custo_usd": "REAL",
     "motivo_fallback": "TEXT",
+    "trace_id": "TEXT",
+    # JSON com o modo, os spans e as ferramentas usadas (painel: /trace?id=...).
+    "trace": "TEXT",
 }
 
 
@@ -103,6 +108,8 @@ class MonitoringStore:
         chamadas_llm: int | None = None,
         custo_usd: float | None = None,
         motivo_fallback: str | None = None,
+        trace_id: str | None = None,
+        trace: dict[str, Any] | None = None,
     ) -> str:
         """Grava uma pergunta e o resultado. `response` é None quando houve erro."""
         interacao_id = uuid4().hex
@@ -111,8 +118,8 @@ class MonitoringStore:
             conn.execute(
                 "INSERT INTO interacoes (id, criado_em, pergunta, resposta, encontrou_resposta,"
                 " usou_rag, fontes, latencia_ms, modelo, canal, erro, tokens_entrada,"
-                " tokens_saida, chamadas_llm, custo_usd, motivo_fallback)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " tokens_saida, chamadas_llm, custo_usd, motivo_fallback, trace_id, trace)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     interacao_id,
                     _agora(),
@@ -130,9 +137,27 @@ class MonitoringStore:
                     chamadas_llm,
                     custo_usd,
                     motivo_fallback,
+                    trace_id,
+                    json.dumps(trace, ensure_ascii=False) if trace is not None else None,
                 ),
             )
         return interacao_id
+
+    def obter_trace(self, interacao_id: str) -> dict[str, Any] | None:
+        """Trace gravado de uma interação, com os dados da interação. None se não existe."""
+        with closing(self._connect()) as conn:
+            linha = conn.execute(
+                "SELECT id, criado_em, pergunta, encontrou_resposta, latencia_ms, modelo,"
+                " erro, tokens_entrada, tokens_saida, chamadas_llm, custo_usd,"
+                " motivo_fallback, trace_id, trace FROM interacoes WHERE id = ?",
+                (interacao_id,),
+            ).fetchone()
+        if linha is None:
+            return None
+        dados = dict(linha)
+        dados["encontrou_resposta"] = bool(dados["encontrou_resposta"])
+        dados["trace"] = json.loads(dados["trace"]) if dados["trace"] else None
+        return dados
 
     def custo_do_dia(self, dia: str | None = None) -> float:
         """Gasto com o LLM no dia (UTC, AAAA-MM-DD; padrão: hoje)."""

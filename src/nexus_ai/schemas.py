@@ -22,7 +22,15 @@ class Fonte(BaseModel):
 
 
 MotivoFallback = Literal[
-    "sem_trechos", "modelo_sem_resposta", "validacao", "saida_invalida", "orcamento"
+    "sem_trechos",
+    "modelo_sem_resposta",
+    "validacao",
+    "saida_invalida",
+    "orcamento",
+    # Limites do agente com ferramentas.
+    "limite_passos",
+    "tempo_esgotado",
+    "orcamento_tokens",
 ]
 
 
@@ -33,6 +41,7 @@ class Diagnostico(BaseModel):
     (atributo privado, fora do JSON e do OpenAPI) para o monitoramento e a avaliação.
     """
 
+    modo: Literal["cadeia", "ferramentas"] = "cadeia"
     consulta: str | None = None
     consulta_com_historico: bool = False
     # Todos os candidatos da busca vetorial, já na ordem do reranker:
@@ -42,12 +51,19 @@ class Diagnostico(BaseModel):
     trechos_usados: list[dict[str, Any]] = Field(default_factory=list)
     tempos_ms: dict[str, float] = Field(default_factory=dict)
     chamadas_llm: int = 0
+    # Requisições à Groq, contando as novas tentativas após 429/5xx/timeout.
+    tentativas_llm: int = 0
     tokens_entrada: int = 0
     tokens_saida: int = 0
     documentos_citados: list[int] = Field(default_factory=list)
     rejeitada_1a_tentativa: bool = False
     problemas_validacao: list[str] = Field(default_factory=list)
     motivo_fallback: MotivoFallback | None = None
+    # Agente com ferramentas: {nome, argumentos, ms, resultado} de cada chamada.
+    ferramentas: list[dict[str, Any]] = Field(default_factory=list)
+    trace_id: str | None = None
+    # Spans do trace (nexus_ai.tracing): {id, nome, pai, inicio_ms, duracao_ms, atributos}.
+    spans: list[dict[str, Any]] = Field(default_factory=list)
 
     def somar_tempo(self, etapa: str, ms: float) -> None:
         self.tempos_ms[etapa] = round(self.tempos_ms.get(etapa, 0.0) + ms, 2)
@@ -76,6 +92,10 @@ class AgentResponse(BaseModel):
     interacao_id: str | None = Field(
         default=None,
         description="Identificador da interação registrada, usado para enviar feedback.",
+    )
+    trace_id: str | None = Field(
+        default=None,
+        description="Identificador do trace da consulta (estágios, tempos e ferramentas).",
     )
 
     _diagnostico: Diagnostico | None = PrivateAttr(default=None)

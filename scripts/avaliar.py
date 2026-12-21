@@ -65,9 +65,28 @@ def _casos_anteriores(caminho: str, modelo: str, dataset: str) -> dict:
 
 def _configuracao(limiar: float) -> dict:
     from agents.agent import LIMITE_CANDIDATOS, LIMITE_TRECHOS, get_retriever
+    from nexus_ai.config import (
+        get_agente_ferramentas,
+        get_agente_max_passos,
+        get_agente_orcamento_tokens,
+        get_agente_timeout_s,
+        get_busca_hibrida,
+    )
 
     retriever = get_retriever()
+    agente = (
+        {
+            "NEXUS_AGENTE_MAX_PASSOS": get_agente_max_passos(),
+            "NEXUS_AGENTE_TIMEOUT_S": get_agente_timeout_s(),
+            "NEXUS_AGENTE_ORCAMENTO_TOKENS": get_agente_orcamento_tokens(),
+        }
+        if get_agente_ferramentas()
+        else {}
+    )
     return {
+        "NEXUS_AGENTE_FERRAMENTAS": get_agente_ferramentas(),
+        "NEXUS_BUSCA_HIBRIDA": get_busca_hibrida(),
+        **agente,
         "NEXUS_MIN_RELEVANCE": limiar,
         "NEXUS_EMBEDDING_MODEL": retriever.vector_store.embedding_service.model_name,
         "NEXUS_RERANKER_MODEL": retriever.reranker.model_name,

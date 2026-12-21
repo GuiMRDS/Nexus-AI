@@ -2,8 +2,8 @@
 {$NEXUS_DOMAIN} {
 	encode zstd gzip
 
-	# Métricas e curadoria expõem as perguntas dos colaboradores: exigem login.
-	@manutencao path /api/v1/metricas* /api/v1/curadoria* /docs* /redoc* /openapi.json
+	# Métricas, curadoria e traces expõem as perguntas dos colaboradores: exigem login.
+	@manutencao path /api/v1/metricas* /api/v1/curadoria* /api/v1/interacoes* /trace* /docs* /redoc* /openapi.json
 	basic_auth @manutencao {
 		{$NEXUS_ADMIN_USER} {$NEXUS_ADMIN_HASH}
 	}

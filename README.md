@@ -16,6 +16,8 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
   - saída estruturada do LLM em modo strict (formato inválido conta como falha e é gerado de novo);
   - validação determinística das citações e dos números (preços, prazos, limites);
   - uma nova tentativa quando a validação falha, e depois fallback.
+- **Agente com ferramentas (opcional, `NEXUS_AGENTE_FERRAMENTAS`):** busca por área, calculadora segura (sem `eval`) cujos resultados entram na validação como números derivados, e consulta de contatos; com limite de passos, tempo e tokens, e nova tentativa com backoff para 429/5xx.
+- **Observabilidade:** um span por estágio (recuperação, rerank, cada chamada ao LLM, cada ferramenta, validação) com tokens, custo, scores e tentativas; `trace_id` na resposta e no SQLite, página `/trace` no painel, exportação opcional para OpenTelemetry e logs JSON sem dados sensíveis.
 - **Fontes rastreáveis:** arquivo, seção, página/linhas, área e data de atualização vêm dos metadados reais, nunca do texto do modelo.
 - **Conversa com contexto:** perguntas de continuação ("e quantos membros ele permite?") usam os últimos 3 turnos.
 - **Formatação por canal:** `chat` (Markdown), `email` ou `texto` (Teams/Slack).
@@ -172,14 +174,16 @@ curl -X POST http://localhost:8000/api/v1/perguntar \
 | --- | --- | --- |
 | `GET` | `/` | Chat web |
 | `GET` | `/health` | Health check (não chama o LLM) |
-| `POST` | `/api/v1/perguntar` | `pergunta`, `canal` (`chat`/`email`/`texto`), `historico` (só os 3 últimos turnos são usados). Devolve a resposta, as fontes e o `interacao_id` |
+| `POST` | `/api/v1/perguntar` | `pergunta`, `canal` (`chat`/`email`/`texto`), `historico` (só os 3 últimos turnos são usados). Devolve a resposta, as fontes, o `interacao_id` e o `trace_id` |
 | `POST` | `/api/v1/feedback` | `interacao_id`, `avaliacao` (`positivo`/`negativo`), `motivo` opcional. Responde 204, ou 404 se a interação não existir |
 | `GET` | `/api/v1/metricas?dias=30` | Taxa de perguntas sem resposta, feedback, latência média/p95, custo e tokens do LLM (bloco `custo`), lacunas da base e respostas mal avaliadas |
 | `GET` | `/api/v1/curadoria` | Documentos com revisão vencida, em rascunho, alterados após a revisão ou sem inventário |
+| `GET` | `/api/v1/interacoes/{id}/trace` | Trace de uma interação: estágios, tempos, tokens, custo, tentativas e ferramentas usadas |
+| `GET` | `/trace?id=` | Página do painel com o trace de uma interação (também aberta pelo link "Trace" de cada resposta) |
 
 Erros de configuração (ex.: sem chave da Groq) devolvem `503`, e falhas do provedor de IA devolvem `502`, sem detalhes internos. Os dois casos ficam registrados no monitoramento.
 
-> ⚠️ `/api/v1/metricas` e `/api/v1/curadoria` expõem as perguntas dos usuários e não têm autenticação na aplicação. No deploy, o Caddy exige login nessas rotas. Em outros ambientes, restrinja o acesso.
+> ⚠️ `/api/v1/metricas`, `/api/v1/curadoria`, `/api/v1/interacoes/{id}/trace` e `/trace` expõem as perguntas dos usuários e não têm autenticação na aplicação. No deploy, o Caddy exige login nessas rotas. Em outros ambientes, restrinja o acesso.
 
 ## 🔧 Manutenção
 
@@ -243,6 +247,17 @@ Cada experimento é um script em `scripts/experimentos/`, com relatório em [`do
 | Embeddings (e5-small, bge-m3) | Melhores antes do reranker, nenhum melhor depois dele | Fica o MiniLM ([ADR 0003](docs/adr/0003-modelo-de-embeddings.md)) |
 | Reranker ajustado com perguntas sintéticas | Ganhou no conjunto oficial; no teste sintético, MRR 0,905 → 0,863 | Rejeitado por overfitting ([ADR 0004](docs/adr/0004-reranker-ajustado.md)) |
 
+### Agente com ferramentas (fase 3)
+
+Com `NEXUS_AGENTE_FERRAMENTAS=1` ([relatório](docs/resultados/2026-12-21_f6b43aa.md), 99 casos, 0 erros), comparado com a linha de base:
+
+| Modo | Cobertura | Cálculo | Falsos positivos | Conteúdo proibido | Fallback por validação | Chamadas ao LLM | Custo por consulta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cadeia (padrão) | 85,9% | 37,5% | 2 de 34 | 0 | 3,8% | 0,83 | US$ 0,000440 |
+| Agente com ferramentas | 88,9% | 62,5% | 2 de 34 | 0 | 0,0% | 1,19 | US$ 0,000645 |
+
+A calculadora resolve três dos casos de cálculo que a validação numérica barrava, sem afrouxar a regra para os outros números. Como o custo subiu, o agente fica atrás da flag ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)). A latência dessa rodada não é comparável: em 61 casos houve espera por 429 de tokens por minuto do plano gratuito.
+
 A avaliação da geração chama a Groq e roda só localmente, com a `GROQ_API_KEY` do `.env` (`uv run --extra avaliacao python scripts/avaliar.py`). O CI não recebe a chave e os testes continuam sem rede.
 
 No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por dia, e uma rodada completa (até 2 chamadas por caso, mais o juiz) pode passar disso. Ao receber um 429, o script para de chamar o LLM e marca os casos restantes como não executados; `--retomar <relatório>.json` reaproveita os casos sem erro (mesmo commit, modelo e conjunto) e roda só os demais. Relatórios com erro não vão para `docs/resultados/`.
@@ -255,6 +270,13 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `1`/`true`/`sim` funde a busca vetorial com o BM25 (Reciprocal Rank Fusion) antes do reranker. Desligada porque não melhorou o recall@5 ([docs/ml.md](docs/ml.md)) |
+| `NEXUS_AGENTE_FERRAMENTAS` | desligado | `1`/`true`/`sim` troca a cadeia fixa pelo agente com ferramentas (busca por área, calculadora, contatos). Desligado porque, na avaliação completa, a cobertura subiu de 85,9% para 88,9%, mas o custo por consulta subiu 47% ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)) |
+| `NEXUS_AGENTE_MAX_PASSOS` | `5` | Máximo de chamadas ao LLM por consulta no agente com ferramentas |
+| `NEXUS_AGENTE_TIMEOUT_S` | `60` | Tempo máximo de uma consulta no agente com ferramentas |
+| `NEXUS_AGENTE_ORCAMENTO_TOKENS` | `12000` | Tokens (entrada + saída) por consulta no agente com ferramentas |
+| `NEXUS_LLM_TIMEOUT_S` | `30` | Tempo máximo de cada chamada ao LLM no agente com ferramentas |
+| `NEXUS_OTEL_EXPORTADOR` | — (desligado) | `console` ou `otlp` espelha os spans no OpenTelemetry (extra `observabilidade`; o OTLP usa `OTEL_EXPORTER_OTLP_ENDPOINT`). Sem ele, os spans ficam no SQLite e na página `/trace` |
+| `NEXUS_LOGS_JSON` | `1` | Logs da aplicação em JSON, uma linha por evento, com `trace_id` e `interacao_id`; `0` desliga |
 | `NEXUS_PRECO_ENTRADA_USD_MTOK` / `NEXUS_PRECO_SAIDA_USD_MTOK` | tabela em `config.py` | Preço em USD por milhão de tokens de entrada/saída do modelo configurado. Substituem a tabela interna (hoje só `openai/gpt-oss-120b`); sem elas e fora da tabela, o custo fica desconhecido |
 | `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado) | Teto de gasto diário (UTC) com o LLM. Atingido o teto, as perguntas seguintes recebem o fallback com os contatos, sem chamar o agente, até a virada do dia. Só entra na soma o custo das consultas com preço conhecido |
 | `NEXUS_EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo de embeddings (o mesmo na indexação e na consulta) |

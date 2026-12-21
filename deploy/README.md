@@ -130,7 +130,7 @@ Faça um push na `main` (ou rode o workflow manualmente em Actions → CI/CD →
 Para verificar:
 - `https://<domínio>/health` → `{"status":"ok"}`
 - `https://<domínio>/`: chat web
-- `https://<domínio>/api/v1/metricas`: pede o login de manutenção
+- `https://<domínio>/api/v1/metricas` e `https://<domínio>/trace`: pedem o login de manutenção
 
 ## Operação
 

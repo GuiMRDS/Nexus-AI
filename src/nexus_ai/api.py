@@ -19,10 +19,12 @@ from nexus_ai.config import (
     get_orcamento_diario_usd,
     get_sync_interval_minutes,
 )
+from nexus_ai.logs import configurar_logs, interacao_atual
 from nexus_ai.monitoring import MonitoringStore
 from nexus_ai.schemas import AgentResponse, AskRequest, FeedbackRequest, Turno
 
 logger = logging.getLogger("nexus_ai")
+configurar_logs()
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 DOCUMENTS_DIR = Path(os.getenv("NEXUS_DOCUMENTS_DIR", "data/documents"))
@@ -132,6 +134,13 @@ def _telemetria(response: AgentResponse | None, modelo: str) -> dict:
         "chamadas_llm": diagnostico.chamadas_llm,
         "custo_usd": custo,
         "motivo_fallback": diagnostico.motivo_fallback,
+        "trace_id": diagnostico.trace_id,
+        "trace": {
+            "modo": diagnostico.modo,
+            "tentativas_llm": diagnostico.tentativas_llm,
+            "spans": diagnostico.spans,
+            "ferramentas": diagnostico.ferramentas,
+        },
     }
 
 
@@ -152,10 +161,48 @@ def _registrar(pergunta: str, response: AgentResponse | None, inicio: float, **e
         return None
 
 
+def _logar_consulta(
+    payload: AskRequest, response: AgentResponse, interacao_id: str | None, inicio: float
+) -> None:
+    """Uma linha JSON por consulta; a pergunta não vai para o log, só o tamanho dela."""
+    diagnostico = response.diagnostico
+    token = interacao_atual.set(interacao_id)
+    try:
+        logger.info(
+            "consulta concluída",
+            extra={
+                "evento": "consulta",
+                "trace_id": response.trace_id,
+                "canal": payload.canal,
+                "tamanho_pergunta": len(payload.pergunta),
+                "turnos_historico": len(payload.historico),
+                "encontrou_resposta": response.encontrou_resposta,
+                "latencia_ms": round((time.perf_counter() - inicio) * 1000),
+                "modo": diagnostico.modo if diagnostico else None,
+                "motivo_fallback": diagnostico.motivo_fallback if diagnostico else None,
+                "chamadas_llm": diagnostico.chamadas_llm if diagnostico else None,
+                "tentativas_llm": diagnostico.tentativas_llm if diagnostico else None,
+                "tokens_entrada": diagnostico.tokens_entrada if diagnostico else None,
+                "tokens_saida": diagnostico.tokens_saida if diagnostico else None,
+                "ferramentas": [f["nome"] for f in diagnostico.ferramentas]
+                if diagnostico
+                else None,
+            },
+        )
+    finally:
+        interacao_atual.reset(token)
+
+
 @app.get("/", include_in_schema=False)
 def interface() -> FileResponse:
     """Chat web do assistente."""
     return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/trace", include_in_schema=False)
+def pagina_trace() -> FileResponse:
+    """Painel: trace de uma interação (/trace?id=<interacao_id>)."""
+    return FileResponse(WEB_DIR / "trace.html")
 
 
 @app.get("/health", tags=["Sistema"])
@@ -194,6 +241,7 @@ def perguntar(payload: AskRequest) -> AgentResponse:
         ) from exc
 
     interacao_id = _registrar(payload.pergunta, response, inicio, canal=payload.canal)
+    _logar_consulta(payload, response, interacao_id, inicio)
     return response.model_copy(
         update={
             "resposta_formatada": formatar_resposta(response, payload.canal),
@@ -221,6 +269,19 @@ def feedback(payload: FeedbackRequest) -> Response:
 def metricas(dias: int = Query(default=30, ge=1, le=365)) -> dict:
     """Perguntas sem resposta, feedback negativo e tempo de resposta do período."""
     return get_monitoring().metricas(dias=dias)
+
+
+@app.get(
+    "/api/v1/interacoes/{interacao_id}/trace",
+    tags=["Manutenção"],
+    summary="Trace de uma interação",
+)
+def trace_interacao(interacao_id: str) -> dict:
+    """Estágios, tempos, tokens e ferramentas usadas numa interação registrada."""
+    dados = get_monitoring().obter_trace(interacao_id)
+    if dados is None:
+        raise HTTPException(status_code=404, detail="Interação não encontrada.")
+    return dados
 
 
 @app.get("/api/v1/curadoria", tags=["Manutenção"], summary="Pendências de curadoria")

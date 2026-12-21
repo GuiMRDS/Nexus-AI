@@ -1,0 +1,249 @@
+/* Página de trace do painel: mesma paleta ONYX do painel de qualidade (styles.css). */
+:root {
+  --onyx: #050505;
+  --onyx-2: #0a0a0a;
+  --onyx-3: #111111;
+  --onyx-line: #222222;
+  --onyx-line-2: #333333;
+  --ink: #e5e5e5;
+  --ink-2: #a3a3a3;
+  --ink-3: #737373;
+  --acid: #ccff00;
+  --signal: #ff6a3d;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--onyx);
+  color: var(--ink);
+  font: 15px/1.5 var(--body);
+}
+
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  border-bottom: 1px solid var(--onyx-line);
+  padding-bottom: 20px;
+}
+
+.head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  flex: 1;
+}
+
+.back {
+  color: var(--ink-2);
+  text-decoration: none;
+  font: 13px var(--mono);
+}
+
+.back:hover,
+.back:focus-visible {
+  color: var(--acid);
+}
+
+.lookup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.label,
+.hint,
+caption {
+  color: var(--ink-3);
+  font: 12px var(--mono);
+}
+
+.lookup input {
+  width: 300px;
+  background: var(--onyx-2);
+  color: var(--ink);
+  border: 1px solid var(--onyx-line-2);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font: 13px var(--mono);
+}
+
+.lookup button {
+  background: var(--acid);
+  color: var(--onyx);
+  border: 0;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.message {
+  color: var(--ink-2);
+  margin: 24px 0;
+}
+
+.question {
+  font-size: 17px;
+  margin: 24px 0 16px;
+}
+
+h2 {
+  font-size: 13px;
+  font-family: var(--mono);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+  margin: 32px 0 8px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.tiles div {
+  background: var(--onyx-2);
+  border: 1px solid var(--onyx-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.tiles dt {
+  color: var(--ink-3);
+  font: 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.tiles dd {
+  margin: 4px 0 0;
+  font: 500 18px var(--mono);
+}
+
+.waterfall {
+  border: 1px solid var(--onyx-line);
+  border-radius: 8px;
+  padding: 8px 0;
+  background: var(--onyx-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 240px 1fr 80px;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 12px;
+  font: 12px var(--mono);
+}
+
+.row:hover,
+.row:focus-visible {
+  background: var(--onyx-3);
+  outline: none;
+}
+
+.row-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+.track {
+  position: relative;
+  height: 12px;
+  border-left: 1px solid var(--onyx-line-2);
+}
+
+.bar {
+  position: absolute;
+  top: 0;
+  height: 12px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--acid);
+}
+
+.bar.root {
+  background: var(--ink-3);
+}
+
+.bar.error {
+  background: var(--signal);
+}
+
+.row-ms {
+  text-align: right;
+  color: var(--ink);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 12px var(--mono);
+}
+
+caption {
+  text-align: left;
+  padding-bottom: 6px;
+}
+
+.table th,
+.table td {
+  border-bottom: 1px solid var(--onyx-line);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.num {
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.attrs {
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 10;
+  max-width: 360px;
+  background: var(--onyx-3);
+  border: 1px solid var(--onyx-line-2);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: 12px var(--mono);
+  color: var(--ink);
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+
+.empty {
+  color: var(--ink-3);
+  font: 13px var(--mono);
+}
