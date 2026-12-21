@@ -341,6 +341,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Avaliação por etapa com 99 casos; linha de base da recuperação e calibração do limiar em `docs/resultados/` (recall@5 95,4%, MRR 0,855, nDCG@5 0,838).
 - Linha de base da geração (2026-12-16, `2832fbd`, `gpt-oss-120b`): cobertura 85,9%, conteúdo 75,0%, recusa correta 94,1%, 2 falsos positivos em 34, 0 respostas com conteúdo proibido, 0 erros; US$ 0,000440 por consulta.
 - Experimentos da fase 2 (2026-12-16/17; `scripts/experimentos/`, `docs/ml.md`, ADRs 0001–0004): ablação de chunk/top-k/reranker, comparação de embeddings, busca híbrida (atrás de `NEXUS_BUSCA_HIBRIDA`) e ajuste fino do reranker. Nenhuma mudança virou padrão: o chunk 500 perdeu 1 caso na avaliação completa (cobertura 84,8% × 85,9%), o reranker ajustado piorou no teste sintético, e os embeddings e a busca híbrida não melhoraram o recall@5 final.
+- Agente com ferramentas, tracing (span por estágio, `trace_id` no SQLite, painel `/trace`, OpenTelemetry opcional) e logs JSON mascarados (fase 3). Avaliação completa do agente (2026-12-21, `f6b43aa`, ADR 0008): cobertura 88,9% (cálculo 62,5%), 2 falsos positivos, 0 proibidos, fallback por validação 0%, mas US$ 0,000645 por consulta (+47%); fica atrás de `NEXUS_AGENTE_FERRAMENTAS`.
 - Artefatos de deploy na OCI e CI/CD.
 
 ### Ainda não executado
@@ -348,7 +349,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 
 ### Problemas e dívidas conhecidos
 1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos`; baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
-2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total).
+2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total). **Resolvida só no modo agente** (`calcular` + números derivados): cálculo 62,5% em 2026-12-21. Na cadeia padrão continua aberta; o candidato é a cadeia devolver a expressão no JSON e o código calcular (ADR 0008).
 3. ~~FAQ indexado em PDF e Markdown.~~ Resolvido com `.nexusignore` (fica o Markdown): nDCG@5 de 0,799 para 0,838 e top 5 duplicado de 24,2% para 0%.
 4. `/api/v1/metricas`, `/api/v1/curadoria`, `/api/v1/interacoes/{id}/trace` e `/trace` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
 5. ~~Arquivos de controle indexados.~~ Resolvido com `.nexusignore`: "integração com o Google Drive?" caiu de score 5,78 para -0,14.
@@ -365,7 +366,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 
 ### Próximas etapas sugeridas
 1. Comparar `--limiar -6` com a linha de base da geração e rodar a primeira avaliação com `--juiz`.
-2. Tratar respostas com cálculo na validação numérica, sem afrouxar o controle de alucinação (dívida 2).
+2. Levar a calculadora para a cadeia padrão (a expressão vem no JSON, o código calcula), sem o custo do laço do agente (dívida 2, ADR 0008).
 3. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
 4. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
 5. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.

@@ -247,6 +247,17 @@ Cada experimento é um script em `scripts/experimentos/`, com relatório em [`do
 | Embeddings (e5-small, bge-m3) | Melhores antes do reranker, nenhum melhor depois dele | Fica o MiniLM ([ADR 0003](docs/adr/0003-modelo-de-embeddings.md)) |
 | Reranker ajustado com perguntas sintéticas | Ganhou no conjunto oficial; no teste sintético, MRR 0,905 → 0,863 | Rejeitado por overfitting ([ADR 0004](docs/adr/0004-reranker-ajustado.md)) |
 
+### Agente com ferramentas (fase 3)
+
+Com `NEXUS_AGENTE_FERRAMENTAS=1` ([relatório](docs/resultados/2026-12-21_f6b43aa.md), 99 casos, 0 erros), comparado com a linha de base:
+
+| Modo | Cobertura | Cálculo | Falsos positivos | Conteúdo proibido | Fallback por validação | Chamadas ao LLM | Custo por consulta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cadeia (padrão) | 85,9% | 37,5% | 2 de 34 | 0 | 3,8% | 0,83 | US$ 0,000440 |
+| Agente com ferramentas | 88,9% | 62,5% | 2 de 34 | 0 | 0,0% | 1,19 | US$ 0,000645 |
+
+A calculadora resolve três dos casos de cálculo que a validação numérica barrava, sem afrouxar a regra para os outros números. Como o custo subiu, o agente fica atrás da flag ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)). A latência dessa rodada não é comparável: em 61 casos houve espera por 429 de tokens por minuto do plano gratuito.
+
 A avaliação da geração chama a Groq e roda só localmente, com a `GROQ_API_KEY` do `.env` (`uv run --extra avaliacao python scripts/avaliar.py`). O CI não recebe a chave e os testes continuam sem rede.
 
 No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por dia, e uma rodada completa (até 2 chamadas por caso, mais o juiz) pode passar disso. Ao receber um 429, o script para de chamar o LLM e marca os casos restantes como não executados; `--retomar <relatório>.json` reaproveita os casos sem erro (mesmo commit, modelo e conjunto) e roda só os demais. Relatórios com erro não vão para `docs/resultados/`.
@@ -259,7 +270,7 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `1`/`true`/`sim` funde a busca vetorial com o BM25 (Reciprocal Rank Fusion) antes do reranker. Desligada porque não melhorou o recall@5 ([docs/ml.md](docs/ml.md)) |
-| `NEXUS_AGENTE_FERRAMENTAS` | desligado | `1`/`true`/`sim` troca a cadeia fixa pelo agente com ferramentas (busca por área, calculadora, contatos). Só vira padrão se a avaliação completa não piorar cobertura, alucinação e custo ([docs/adr/](docs/adr/)) |
+| `NEXUS_AGENTE_FERRAMENTAS` | desligado | `1`/`true`/`sim` troca a cadeia fixa pelo agente com ferramentas (busca por área, calculadora, contatos). Desligado porque, na avaliação completa, a cobertura subiu de 85,9% para 88,9%, mas o custo por consulta subiu 47% ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)) |
 | `NEXUS_AGENTE_MAX_PASSOS` | `5` | Máximo de chamadas ao LLM por consulta no agente com ferramentas |
 | `NEXUS_AGENTE_TIMEOUT_S` | `60` | Tempo máximo de uma consulta no agente com ferramentas |
 | `NEXUS_AGENTE_ORCAMENTO_TOKENS` | `12000` | Tokens (entrada + saída) por consulta no agente com ferramentas |

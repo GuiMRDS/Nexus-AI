@@ -75,3 +75,24 @@ explicações em `docs/ml.md` e decisões em `docs/adr/`.
   overfitting (ADR 0004).
 - `EmbeddingService` aplica os prefixos `query: `/`passage: ` dos modelos e5; o chunking aceita
   até 2000 caracteres.
+
+## Fase 3 — Agente com ferramentas e observabilidade (2026-12-16 a 2026-12-21)
+
+- Agente com ferramentas atrás de `NEXUS_AGENTE_FERRAMENTAS`: `buscar_documentos` (filtro
+  por área), `calcular` (aritmética com `ast`, sem `eval`), `consultar_contato` e
+  `responder`. A recuperação inicial e o limiar são os mesmos da cadeia.
+- Resultados da calculadora entram na validação como números derivados, só quando todos os
+  operandos têm respaldo nos trechos (dívida 2), sem afrouxar a regra para o resto.
+- Controle do laço: máximo de passos, timeout por chamada e total, orçamento de tokens,
+  backoff exponencial (respeitando o `retry-after` da Groq) para 429/5xx/timeout, e chamada
+  de ferramenta inválida tratada como falha de formato.
+- Tracing: um span por estágio (recuperação, embedding, busca, rerank, cada chamada ao LLM,
+  cada ferramenta, validação) com tokens, custo, scores e tentativas; `trace_id` na resposta
+  e no SQLite; página `/trace` no painel; exportação opcional para OpenTelemetry (extra
+  `observabilidade`, `NEXUS_OTEL_EXPORTADOR`).
+- Logs JSON com `trace_id` e `interacao_id`, sem a pergunta e com máscara para a chave da
+  Groq, OCIDs, e-mails, CPFs e cartões (`NEXUS_LOGS_JSON`).
+- Avaliação completa com o agente (`docs/resultados/2026-12-21_f6b43aa.md`): cobertura 88,9%
+  contra 85,9%, cálculo 62,5% contra 37,5%, 2 falsos positivos, 0 respostas com conteúdo
+  proibido e fallback por validação 0%; custo por consulta US$ 0,000645 contra US$ 0,000440.
+  Como o custo subiu, a cadeia continua padrão e o agente fica atrás da flag (ADR 0008).
