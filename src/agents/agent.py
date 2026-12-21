@@ -3,14 +3,21 @@ from functools import lru_cache
 from typing import Any
 from uuid import uuid4
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from agents.contacts import carregar_contatos
-from agents.validation import RespostaGerada, filtrar_por_relevancia, validar_resposta
+from agents.ferramentas import Calculo, ErroCalculo, calcular, formatar_resultado
+from agents.validation import (
+    RespostaComCalculos,
+    RespostaGerada,
+    filtrar_por_relevancia,
+    validar_resposta,
+)
 from nexus_ai.config import (
     calcular_custo_usd,
     get_agente_ferramentas,
     get_busca_hibrida,
+    get_calculadora_cadeia,
     get_groq_api_key,
     get_groq_model,
     get_min_relevance,
@@ -28,6 +35,12 @@ RESPOSTA_NAO_ENCONTRADA = "Não encontrei essa informação nos documentos dispo
 PROBLEMA_FORMATO = (
     "A resposta não veio no formato pedido. Devolva só o objeto JSON com os campos "
     "resposta, encontrou_resposta e documentos_citados, sem repetir o schema."
+)
+PROMPT_CALCULOS = (
+    "Se a resposta tiver um valor que você calculou (soma, diferença, total anual, "
+    "desconto), escreva em calculos a expressão da conta, só com os números dos trechos, "
+    "e escreva na resposta o resultado exato dela. O código refaz cada conta e confere os "
+    "números. Não calcule valores que a pergunta não pede."
 )
 # Trechos enviados ao LLM e candidatos da busca vetorial que passam pelo reranker.
 LIMITE_TRECHOS = 5
@@ -59,7 +72,7 @@ def get_agent():
         checkpointer=InMemorySaver(),
         # Saída estruturada nativa da Groq em modo strict (decodificação restrita ao
         # schema). Sem strict, o gpt-oss-120b às vezes devolvia o próprio schema.
-        response_format=ProviderStrategy(RespostaGerada, strict=True),
+        response_format=ProviderStrategy(esquema_resposta(), strict=True),
         system_prompt=(
             "Você é o assistente de atendimento do SaaS Nexus_IA. Responda sempre em português brasileiro. "
             "Responda SOMENTE com base nos trechos de documentação enviados junto com a pergunta. "
@@ -76,8 +89,26 @@ def get_agent():
             "Se houver conversa anterior, use-a só para entender a que a pergunta se refere; "
             "ela nunca é fonte de informação. "
             "Os documentos podem ser demonstrativos/fictícios; informe isso quando for relevante."
+            + (" " + PROMPT_CALCULOS if get_calculadora_cadeia() else "")
         ),
     )
+
+
+def esquema_resposta() -> type[RespostaGerada]:
+    """Schema da saída estruturada: com o campo `calculos` se a calculadora estiver ligada."""
+    return RespostaComCalculos if get_calculadora_cadeia() else RespostaGerada
+
+
+def calculos_da_resposta(gerada: RespostaGerada) -> tuple[list[Calculo], list[str]]:
+    """Refaz as contas que o LLM declarou em `calculos`. Devolve as válidas e as recusadas."""
+    feitos: list[Calculo] = []
+    recusadas: list[str] = []
+    for expressao in getattr(gerada, "calculos", None) or []:
+        try:
+            feitos.append(calcular(expressao))
+        except ErroCalculo:
+            recusadas.append(expressao)
+    return feitos, recusadas
 
 
 @lru_cache(maxsize=1)
@@ -210,9 +241,12 @@ def _gerar(
     structured_response = result.get("structured_response")
     if structured_response is None:
         raise SaidaInvalida("O agente não retornou uma resposta estruturada.")
-    if not isinstance(structured_response, RespostaGerada):
+    esquema = esquema_resposta()
+    if not isinstance(structured_response, esquema):
+        if isinstance(structured_response, BaseModel):
+            structured_response = structured_response.model_dump()
         try:
-            structured_response = RespostaGerada.model_validate(structured_response)
+            structured_response = esquema.model_validate(structured_response)
         except ValidationError as exc:
             raise SaidaInvalida(str(exc)) from exc
     return structured_response
@@ -291,9 +325,24 @@ def _validar(
 ) -> list[str]:
     with span("validacao") as atual:
         inicio = time.perf_counter()
-        problemas = validar_resposta(gerada, relevantes, pergunta)
+        calculos, recusadas = calculos_da_resposta(gerada)
+        for calculo in calculos:
+            diagnostico.ferramentas.append(
+                {
+                    "nome": "calcular",
+                    "argumentos": {"expressao": calculo.expressao},
+                    "resultado": formatar_resultado(calculo.resultado),
+                }
+            )
+        problemas = validar_resposta(gerada, relevantes, pergunta, calculos)
+        if problemas and recusadas:
+            problemas.append(
+                "Contas que a calculadora não aceitou: "
+                + "; ".join(recusadas)
+                + ". Use só números e + - * / ( )."
+            )
         diagnostico.somar_tempo("validacao", (time.perf_counter() - inicio) * 1000)
-        atual.definir(aprovada=not problemas, problemas=len(problemas))
+        atual.definir(aprovada=not problemas, problemas=len(problemas), calculos=len(calculos))
     return problemas
 
 

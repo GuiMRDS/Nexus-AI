@@ -1,7 +1,7 @@
 import pytest
 
 import agents.agent as agent_module
-from agents.validation import RespostaGerada
+from agents.validation import RespostaComCalculos, RespostaGerada
 from processing.retrieval import Recuperacao, RetrievedPassage
 
 
@@ -270,3 +270,116 @@ def test_outros_erros_do_llm_continuam_subindo(configurar):
 
     with pytest.raises(TimeoutError):
         agent_module.executar_agente("Quanto custa o plano Pro?")
+
+
+# Calculadora na cadeia (NEXUS_CALCULADORA_CADEIA): o LLM declara as contas e o código as refaz.
+PRECOS = "O plano Pro custa 79,90 por mês e o Empresarial custa 249,90 por mês."
+
+
+def test_calculadora_desligada_rejeita_valor_calculado(configurar, monkeypatch):
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "0")
+    configurar(
+        [passage(PRECOS, 5.0)],
+        RespostaGerada(
+            resposta="O Empresarial custa R$ 170,00 a mais.",
+            encontrou_resposta=True,
+            documentos_citados=[1],
+        ),
+        RespostaGerada(
+            resposta="O Empresarial custa R$ 170,00 a mais.",
+            encontrou_resposta=True,
+            documentos_citados=[1],
+        ),
+    )
+
+    response = agent_module.executar_agente("Quanto o Empresarial custa a mais que o Pro?")
+
+    assert response.encontrou_resposta is False
+    assert response.diagnostico.motivo_fallback == "validacao"
+
+
+def test_calculadora_aceita_conta_com_operandos_dos_trechos(configurar, monkeypatch):
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "1")
+    configurar(
+        [passage(PRECOS, 5.0)],
+        RespostaComCalculos(
+            resposta="O Empresarial custa R$ 170,00 a mais por mês.",
+            encontrou_resposta=True,
+            documentos_citados=[1],
+            calculos=["249,90 - 79,90"],
+        ),
+    )
+
+    response = agent_module.executar_agente("Quanto o Empresarial custa a mais que o Pro?")
+
+    assert response.encontrou_resposta is True
+    assert response.diagnostico.rejeitada_1a_tentativa is False
+    assert response.diagnostico.ferramentas == [
+        {"nome": "calcular", "argumentos": {"expressao": "249,90 - 79,90"}, "resultado": "170"}
+    ]
+
+
+def test_calculadora_recusa_conta_com_numero_inventado(configurar, monkeypatch):
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "1")
+    inventada = RespostaComCalculos(
+        resposta="Por um ano, o Pro sai por R$ 1.078,80.",
+        encontrou_resposta=True,
+        documentos_citados=[1],
+        calculos=["89,90 * 12"],
+    )
+    configurar([passage(PRECOS, 5.0)], inventada, inventada)
+
+    response = agent_module.executar_agente("Quanto custa o Pro por um ano?")
+
+    assert response.encontrou_resposta is False
+    assert response.diagnostico.motivo_fallback == "validacao"
+
+
+def test_calculadora_recusa_resultado_diferente_da_conta(configurar, monkeypatch):
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "1")
+    errada = RespostaComCalculos(
+        resposta="Por um ano, o Pro sai por R$ 900,00.",
+        encontrou_resposta=True,
+        documentos_citados=[1],
+        calculos=["79,90 * 12"],
+    )
+    fake_agent = configurar([passage(PRECOS, 5.0)], errada, errada)
+
+    response = agent_module.executar_agente("Quanto custa o Pro por um ano?")
+
+    assert response.encontrou_resposta is False
+    assert "900" in fake_agent.mensagens[1]
+
+
+def test_calculadora_aponta_expressao_invalida_na_nova_tentativa(configurar, monkeypatch):
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "1")
+    fake_agent = configurar(
+        [passage(PRECOS, 5.0)],
+        RespostaComCalculos(
+            resposta="Por um ano, o Pro sai por R$ 958,80.",
+            encontrou_resposta=True,
+            documentos_citados=[1],
+            calculos=["preco_pro * 12"],
+        ),
+        RespostaComCalculos(
+            resposta="Por um ano, o Pro sai por R$ 958,80.",
+            encontrou_resposta=True,
+            documentos_citados=[1],
+            calculos=["79,90 * 12"],
+        ),
+    )
+
+    response = agent_module.executar_agente("Quanto custa o Pro por um ano?")
+
+    assert response.encontrou_resposta is True
+    assert "preco_pro * 12" in fake_agent.mensagens[1]
+
+
+def test_esquema_e_prompt_seguem_a_flag(monkeypatch):
+    monkeypatch.delenv("NEXUS_CALCULADORA_CADEIA", raising=False)
+    assert agent_module.esquema_resposta() is RespostaComCalculos
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "0")
+    assert agent_module.esquema_resposta() is RespostaGerada
+    monkeypatch.setenv("NEXUS_CALCULADORA_CADEIA", "sim")
+    assert agent_module.esquema_resposta() is RespostaComCalculos
+    assert "calculos" in RespostaComCalculos.model_json_schema()["required"]

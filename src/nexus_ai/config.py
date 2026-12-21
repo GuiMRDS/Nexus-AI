@@ -166,6 +166,23 @@ def _ligado(nome: str) -> bool:
     return os.getenv(nome, "").strip().casefold() in {"1", "true", "sim", "on"}
 
 
+def get_calculadora_cadeia() -> bool:
+    """Calculadora na cadeia fixa, em NEXUS_CALCULADORA_CADEIA.
+
+    O LLM devolve, junto da resposta, as expressões das contas que fez; o código as
+    calcula e os resultados entram na validação como números derivados (dívida 2),
+    sem o laço do agente com ferramentas. Ligada por padrão desde a avaliação completa
+    (ADR 0009); 0/false/nao/off desliga.
+    """
+    return os.getenv("NEXUS_CALCULADORA_CADEIA", "1").strip().casefold() not in {
+        "0",
+        "false",
+        "nao",
+        "não",
+        "off",
+    }
+
+
 def get_agente_ferramentas() -> bool:
     """Usa o agente com ferramentas (fase 3) em vez da cadeia fixa, em NEXUS_AGENTE_FERRAMENTAS.
 

@@ -42,6 +42,19 @@ class RespostaGerada(BaseModel):
     )
 
 
+class RespostaComCalculos(RespostaGerada):
+    """Saída estruturada pedida ao LLM, antes da validação, com as contas feitas."""
+
+    calculos: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Uma expressão aritmética para cada valor da resposta que foi calculado e não "
+            "aparece nos trechos, só com números dos trechos e + - * / ( ), por exemplo "
+            '"249,90 - 79,90" ou "79,90 * 12". Lista vazia se nenhum valor foi calculado.'
+        ),
+    )
+
+
 def filtrar_por_relevancia(
     passages: list[RetrievedPassage],
     min_score: float,

@@ -106,3 +106,15 @@ explicações em `docs/ml.md` e decisões em `docs/adr/`.
   8; releases marcadas com as tags v0.2.0 a v0.5.0.
 - README sem frases que sugiram produção: o deploy está preparado, mas nunca foi executado.
 - Rascunho de artigo em `docs/artigo-rascunho.md`.
+
+## v0.6.0 — Calculadora na cadeia padrão (2026-12-21)
+
+- A saída estruturada ganha `calculos`, com a expressão de cada valor calculado; o código refaz
+  as contas com a calculadora do agente, e o resultado só é aceito se os operandos estiverem nos
+  trechos citados, na pergunta ou nas constantes 1, 12 e 100 (dívida 2).
+- Avaliação completa (`docs/resultados/2026-12-21_db7aacd.md`): cobertura 85,9% → 87,9%,
+  cálculo 37,5% → 62,5%, falsos positivos 2 → 1, 0 conteúdo proibido, fallback por validação
+  3,8% → 1,3%; custo por consulta US$ 0,000440 → US$ 0,000463 (+5,2%). Ligada por padrão
+  (`NEXUS_CALCULADORA_CADEIA`, `0` desliga; ADR 0009).
+- README atualizado com todo o serviço: funcionalidades, diagrama, tecnologias, estrutura,
+  rotinas, exemplo de resposta com `trace_id`, testes e limitações.
