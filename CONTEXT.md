@@ -172,7 +172,7 @@ Modelos e agente são carregados sob demanda, com `lru_cache` em `get_agent` e `
 
 ## 6. API e interface
 
-Rotas (`src/nexus_ai/api.py`, FastAPI versão `0.2.0`):
+Rotas (`src/nexus_ai/api.py`; a versão do FastAPI vem de `nexus_ai.__version__`):
 
 | Rota | Comportamento |
 | --- | --- |
@@ -355,7 +355,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 5. ~~Arquivos de controle indexados.~~ Resolvido com `.nexusignore`: "integração com o Google Drive?" caiu de score 5,78 para -0,14.
 6. `requirements.txt` está desatualizado em relação ao `pyproject.toml`.
 7. `src/agents/document_search.py` e `src/processing/storage.py` não fazem parte do fluxo principal.
-8. A versão da API (`0.2.0`) e a do pacote (`0.1.0`) divergem.
+8. ~~Versões da API e do pacote divergentes.~~ Resolvido: `nexus_ai.__version__` é a única fonte (o `pyproject.toml` lê com `dynamic`, a API usa no FastAPI), com teste; releases marcadas com tags `vX.Y.Z`.
 9. As mensagens de commit são genéricas (`#`), então o histórico do Git não documenta a evolução.
 10. O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM perdem o `Diagnostico`, então seus tokens e custo não são registrados.
 11. `source_path` absoluto no índice e no manifesto: mover a pasta do projeto duplica os trechos na sincronização.

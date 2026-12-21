@@ -1,6 +1,6 @@
 [project]
 name = "nexus-ai"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Assistente de IA com RAG sobre a documentação do Nexus_IA: API, chat web e rotinas de manutenção."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,6 +48,9 @@ nexus-ai = "nexus_ai:main"
 [build-system]
 requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = { attr = "nexus_ai.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

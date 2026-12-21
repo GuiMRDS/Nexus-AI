@@ -96,3 +96,13 @@ explicações em `docs/ml.md` e decisões em `docs/adr/`.
   contra 85,9%, cálculo 62,5% contra 37,5%, 2 falsos positivos, 0 respostas com conteúdo
   proibido e fallback por validação 0%; custo por consulta US$ 0,000645 contra US$ 0,000440.
   Como o custo subiu, a cadeia continua padrão e o agente fica atrás da flag (ADR 0008).
+
+## Fase 4 — Visibilidade e documentação (2026-12-17 a 2026-12-21) — v0.5.0
+
+- Logo, seções "Resultados" (recall@5, cobertura, alucinação, p95, custo) e "Evolução"
+  (v0.2 a v0.5) no README, com números dos relatórios.
+- ADRs 0005 a 0007: reranker em dois estágios, validação determinística e limiar calibrado.
+- Versão única em `nexus_ai.__version__` (pyproject dinâmico e FastAPI), resolvendo a dívida
+  8; releases marcadas com as tags v0.2.0 a v0.5.0.
+- README sem frases que sugiram produção: o deploy está preparado, mas nunca foi executado.
+- Rascunho de artigo em `docs/artigo-rascunho.md`.

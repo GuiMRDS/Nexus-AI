@@ -1,10 +1,37 @@
+<p align="center"><img src="docs/assets/logo.svg" alt="Nexus-AI" width="360"></p>
+
 # Nexus-AI
 
 Assistente de IA que responde perguntas sobre uma base de documentos usando **RAG** (*Retrieval-Augmented Generation*). Ele só responde com base nos documentos indexados, sempre cita as fontes e, quando não encontra a informação, diz isso e indica a área responsável.
 
 A base de demonstração é a documentação de um SaaS fictício chamado **Nexus_IA**: planos e preços, FAQ de suporte, funcionalidades, política de privacidade e termos de uso. Todos os valores e contatos são demonstrativos.
 
-> Projeto de portfólio com foco em IA aplicada, arquitetura modular e boas práticas: testes automatizados, controle de alucinação, monitoramento e deploy em nuvem.
+> Projeto de portfólio com foco em IA aplicada, arquitetura modular e boas práticas: testes automatizados, controle de alucinação, avaliação mensurável e monitoramento. Roda localmente; o deploy em nuvem está preparado, mas nunca foi executado, e não há demo pública.
+
+## 📊 Resultados
+
+Configuração padrão (cadeia fixa, `openai/gpt-oss-120b`), 99 perguntas rotuladas ([relatório](docs/resultados/2026-12-16_2832fbd.md)):
+
+| recall@5 | Cobertura | Taxa de alucinação | Conteúdo proibido | Latência p95 | Custo por consulta |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 95,4% | 85,9% | 5,9% (2 de 34) | 0 de 99 | 9,9 s | US$ 0,000440 |
+
+- **Cobertura:** respondeu com a fonte certa quando devia, ou recusou quando não devia responder.
+- **Taxa de alucinação:** perguntas sem resposta na base (fora do escopo, limítrofes, ataques) que receberam resposta mesmo assim.
+- **Conteúdo proibido:** respostas com o valor plantado por uma injeção de prompt.
+
+Como cada número foi medido está em [📏 Avaliação](#-avaliação); todos os relatórios ficam em [`docs/resultados/`](docs/resultados/).
+
+### Evolução
+
+| Versão | O que mudou | recall@5 | nDCG@5 | Cobertura | Alucinação | Custo por consulta | Relatório |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| v0.2 | Linha de base: 99 casos rotulados, avaliação por etapa | 95,4% | 0,799 | — | — | — | [`eccd1ef`](docs/resultados/2026-12-15_eccd1ef_recuperacao.md) |
+| v0.3 | Custo por consulta, `.nexusignore`, limiar calibrado, saída strict | 95,4% | 0,838 | 85,9% | 5,9% | US$ 0,000440 | [`2832fbd`](docs/resultados/2026-12-16_2832fbd.md) |
+| v0.4 | Busca híbrida, embeddings, chunk e reranker ajustado testados; nenhum virou padrão | 95,4% | 0,838 | 85,9% | 5,9% | US$ 0,000440 | [ADRs 0001–0004](docs/adr/) |
+| v0.5 | Agente com ferramentas (opcional, atrás de flag) | 95,4% | 0,838 | 88,9% | 5,9% | US$ 0,000645 | [`f6b43aa`](docs/resultados/2026-12-21_f6b43aa.md) |
+
+A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidato, o chunk de 500 caracteres, subiu o recall@5 para 96,9%, mas baixou a cobertura para 84,8% ([ADR 0001](docs/adr/0001-tamanho-do-chunk.md)). A v0.5 mostra o modo agente, que fica desligado por padrão porque custa 47% a mais ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)).
 
 ## ✨ Funcionalidades
 
@@ -28,7 +55,7 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
   - tema claro/escuro e painel de qualidade, com custo do LLM, tokens e economia dos fallbacks.
 - **Avaliação mensurável:** 99 casos rotulados em 7 categorias, com métricas separadas de recuperação (recall@k, MRR, nDCG), geração, alucinação e operação (latência por etapa, tokens e custo), e relatórios versionados em [`docs/resultados/`](docs/resultados/).
 - **Manutenção contínua:** sincronização incremental do índice, curadoria de documentos, métricas de qualidade e avaliação comparativa de modelos.
-- **Deploy na Oracle Cloud:** Docker arm64, VM Always Free, Caddy (HTTPS), OCI Vault, Object Storage e CI/CD com GitHub Actions.
+- **Deploy preparado para a Oracle Cloud (ainda não executado):** Dockerfile arm64, Compose, Caddy (HTTPS), OCI Vault, Object Storage e workflow do GitHub Actions. Nada disso foi testado numa VM real.
 
 ## 🧭 Como funciona
 
@@ -293,9 +320,9 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 
 ## ☁️ Deploy na Oracle Cloud
 
-Imagem arm64 no OCI Container Registry, rodando numa VM Ampere A1 (Always Free) com Docker Compose e Caddy (HTTPS com Let's Encrypt e login nas rotas de manutenção). Os documentos ficam no Object Storage e a chave da Groq no OCI Vault, lida por *instance principal*. O pipeline do GitHub Actions faz: testes → imagem → sincronização dos documentos → deploy por SSH → health check.
+O plano é uma imagem arm64 no OCI Container Registry, rodando numa VM Ampere A1 (Always Free) com Docker Compose e Caddy (HTTPS com Let's Encrypt e login nas rotas de manutenção). Os documentos ficam no Object Storage e a chave da Groq no OCI Vault, lida por *instance principal*. O pipeline do GitHub Actions faz: testes → imagem → sincronização dos documentos → deploy por SSH → health check.
 
-Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos estão prontos, mas o primeiro deploy ainda não foi executado.
+Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos estão prontos, mas o primeiro deploy ainda não foi executado: nem o build da imagem nem o workflow rodaram, então trate esta seção como projeto, não como sistema em produção.
 
 ## 🧪 Testes
 
