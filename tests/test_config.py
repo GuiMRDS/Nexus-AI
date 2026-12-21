@@ -116,3 +116,19 @@ def test_orcamento_diario(monkeypatch, valor, esperado):
     if valor is not None:
         monkeypatch.setenv("NEXUS_ORCAMENTO_DIARIO_USD", valor)
     assert get_orcamento_diario_usd() == esperado
+
+
+def test_busca_hibrida_desligada_por_padrao(monkeypatch):
+    from nexus_ai.config import get_busca_hibrida
+
+    monkeypatch.delenv("NEXUS_BUSCA_HIBRIDA", raising=False)
+    assert get_busca_hibrida() is False
+    for valor, esperado in (
+        ("1", True),
+        ("SIM", True),
+        ("true", True),
+        ("0", False),
+        ("não", False),
+    ):
+        monkeypatch.setenv("NEXUS_BUSCA_HIBRIDA", valor)
+        assert get_busca_hibrida() is esperado

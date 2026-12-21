@@ -9,6 +9,12 @@ Todo número citado no `README.md` do projeto sai de um arquivo desta pasta.
 | [2026-12-15_eccd1ef_recuperacao](2026-12-15_eccd1ef_recuperacao.md) | `eccd1ef` | recuperação | Linha de base v0.2: 99 casos, índice com 9 arquivos (88 trechos) |
 | [2026-12-15_baeddf8_recuperacao](2026-12-15_baeddf8_recuperacao.md) | `baeddf8` | recuperação | `.nexusignore`: sem o PDF do FAQ, o inventário e o plano de coleta (6 arquivos, 64 trechos) |
 | [2026-12-16_2832fbd](2026-12-16_2832fbd.md) | `2832fbd` | completo | Linha de base v0.2 da geração com `openai/gpt-oss-120b`, saída estruturada em modo strict, limiar −3,5 |
+| [2026-12-16_64fffc3_recuperacao](2026-12-16_64fffc3_recuperacao.md) | `64fffc3` | recuperação | Chunks de 500 caracteres (71 trechos): recall@5 96,9%, MRR 0,861 |
+| [2026-12-17_74dd981](2026-12-17_74dd981.md) | `74dd981` | completo | Chunks de 500: cobertura 84,8% contra 85,9%; troca desfeita (ADR 0001) |
+
+Experimentos da fase 2 (ablação, embeddings, busca híbrida, reranker ajustado) ficam em
+[`experimentos/`](experimentos/), explicados em [`docs/ml.md`](../ml.md); as decisões estão em
+[`docs/adr/`](../adr/).
 
 A avaliação da geração (cobertura, conteúdo, alucinação, tokens e custo) chama a Groq e
 roda só localmente, com a chave do `.env`.

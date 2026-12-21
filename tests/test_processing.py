@@ -36,7 +36,7 @@ def test_chunking_respects_maximum_length():
 
 def test_chunking_rejects_invalid_maximum():
     with pytest.raises(ValueError):
-        chunk_section(ExtractedSection("texto"), max_chars=1200)
+        chunk_section(ExtractedSection("texto"), max_chars=2100)
 
 
 def test_storage_round_trip(tmp_path):
@@ -50,3 +50,10 @@ def test_storage_round_trip(tmp_path):
     assert len(loaded) == 1
     assert loaded[0].text == "Conteúdo de teste"
     assert loaded[0].metadata["source_file"] == "teste.md"
+
+
+def test_chunking_aceita_chunks_de_1500():
+    section = ExtractedSection(text=("Frase de teste para o chunk. " * 200))
+    chunks = chunk_section(section, max_chars=1500, overlap_chars=150, min_chars=50)
+    assert max(len(text) for text, _ in chunks) > 1000
+    assert all(len(text) <= 1500 for text, _ in chunks)

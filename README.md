@@ -232,6 +232,17 @@ Linha de base da geração com o `openai/gpt-oss-120b` ([relatório](docs/result
 
 Operação na mesma rodada: latência total p50 8.107 ms e p95 9.857 ms (LLM p50 7.035 ms, rerank 1.141 ms); 1.087 tokens de entrada e 281 de saída por consulta que chamou o LLM; US$ 0,000440 por consulta e US$ 0,000791 por resposta dada (US$ 0,043513 nos 99 casos). As piores categorias apontam as próximas melhorias: cálculo (cobertura 37,5%, porque a validação numérica rejeita valores calculados) e as falhas de recuperação do arquivo de contatos. A análise caso a caso está em [`docs/resultados/README.md`](docs/resultados/README.md).
 
+### Experimentos de ML (fase 2)
+
+Cada experimento é um script em `scripts/experimentos/`, com relatório em [`docs/resultados/experimentos/`](docs/resultados/experimentos/), a explicação em [`docs/ml.md`](docs/ml.md) e a decisão num ADR em [`docs/adr/`](docs/adr/). Uma mudança só vira padrão se não piorar a recuperação **e** a avaliação completa com a Groq.
+
+| Experimento | Resultado | Decisão |
+| --- | --- | --- |
+| Tamanho do chunk (500/1000/1500 × top-k × reranker) | Chunk 500 ganhou na recuperação (recall@5 96,9% contra 95,4%), mas respondeu um caso a menos na geração (cobertura 84,8% contra 85,9%) | Fica 1000 ([ADR 0001](docs/adr/0001-tamanho-do-chunk.md)) |
+| Busca híbrida (BM25 + RRF) | recall@20 98,5% contra 96,9%, recall@5 empatado em 95,4% | Atrás de `NEXUS_BUSCA_HIBRIDA` ([ADR 0002](docs/adr/0002-busca-hibrida-atras-da-flag.md)) |
+| Embeddings (e5-small, bge-m3) | Melhores antes do reranker, nenhum melhor depois dele | Fica o MiniLM ([ADR 0003](docs/adr/0003-modelo-de-embeddings.md)) |
+| Reranker ajustado com perguntas sintéticas | Ganhou no conjunto oficial; no teste sintético, MRR 0,905 → 0,863 | Rejeitado por overfitting ([ADR 0004](docs/adr/0004-reranker-ajustado.md)) |
+
 A avaliação da geração chama a Groq e roda só localmente, com a `GROQ_API_KEY` do `.env` (`uv run --extra avaliacao python scripts/avaliar.py`). O CI não recebe a chave e os testes continuam sem rede.
 
 No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por dia, e uma rodada completa (até 2 chamadas por caso, mais o juiz) pode passar disso. Ao receber um 429, o script para de chamar o LLM e marca os casos restantes como não executados; `--retomar <relatório>.json` reaproveita os casos sem erro (mesmo commit, modelo e conjunto) e roda só os demais. Relatórios com erro não vão para `docs/resultados/`.
@@ -243,6 +254,7 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 | `GROQ_API_KEY` | — | Chave da Groq (obrigatória localmente) |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
+| `NEXUS_BUSCA_HIBRIDA` | desligada | `1`/`true`/`sim` funde a busca vetorial com o BM25 (Reciprocal Rank Fusion) antes do reranker. Desligada porque não melhorou o recall@5 ([docs/ml.md](docs/ml.md)) |
 | `NEXUS_PRECO_ENTRADA_USD_MTOK` / `NEXUS_PRECO_SAIDA_USD_MTOK` | tabela em `config.py` | Preço em USD por milhão de tokens de entrada/saída do modelo configurado. Substituem a tabela interna (hoje só `openai/gpt-oss-120b`); sem elas e fora da tabela, o custo fica desconhecido |
 | `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado) | Teto de gasto diário (UTC) com o LLM. Atingido o teto, as perguntas seguintes recebem o fallback com os contatos, sem chamar o agente, até a virada do dia. Só entra na soma o custo das consultas com preço conhecido |
 | `NEXUS_EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Modelo de embeddings (o mesmo na indexação e na consulta) |

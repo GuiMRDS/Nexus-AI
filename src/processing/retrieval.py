@@ -6,8 +6,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from processing.lexical import BM25, rrf
 from processing.store.reranker import Reranker
-from processing.store.vector_store import VectorStore
+from processing.store.vector_store import VectorSearchResult, VectorStore
 
 # Seções de Markdown/DOCX já são identificadas pelo título; por isso não entram aqui.
 LOCATION_LABELS = {
@@ -26,7 +27,8 @@ class RetrievedPassage:
     metadata: dict[str, Any]
     vector_distance: float | None
     rerank_score: float | None = None
-    # Posição (1 = mais próximo) na busca vetorial, antes do reranqueamento.
+    # Posição (1 = primeiro) na primeira etapa, antes do reranqueamento: a busca
+    # vetorial ou, com a busca híbrida, a fusão RRF da vetorial com o BM25.
     vector_rank: int | None = None
 
     @property
@@ -71,15 +73,62 @@ class Retriever:
        relevância mais precisa que a distância vetorial isolada.
     4. Os `limit` trechos mais bem pontuados são devolvidos, já prontos para
        virar o contexto do prompt enviado ao LLM.
+
+    Com `busca_hibrida`, o passo 2 também roda o BM25 sobre os trechos da coleção
+    e funde os dois rankings com o Reciprocal Rank Fusion; os `candidate_limit`
+    primeiros da fusão seguem para o reranker (o custo do reranqueamento não muda).
     """
 
     def __init__(
         self,
         vector_store: VectorStore | None = None,
         reranker: Reranker | None = None,
+        busca_hibrida: bool = False,
     ) -> None:
         self.vector_store = vector_store or VectorStore()
         self.reranker = reranker or Reranker()
+        self.busca_hibrida = busca_hibrida
+        # (ids e filtro usados, BM25, documentos, metadados); refeito quando a coleção muda.
+        self._lexical: tuple[Any, BM25, list[str], list[dict[str, Any]]] | None = None
+
+    def _indice_lexical(
+        self, where: dict[str, Any] | None
+    ) -> tuple[list[str], BM25, list[str], list[dict[str, Any]]]:
+        """BM25 sobre os trechos da coleção, refeito só quando os IDs mudam.
+
+        Os IDs são o hash do conteúdo, então qualquer reindexação muda a chave.
+        """
+        colecao = self.vector_store.collection
+        ids = list(colecao.get(where=where, include=[])["ids"])
+        chave = (tuple(ids), repr(sorted(where.items())) if where else None)
+        if self._lexical is None or self._lexical[0] != chave:
+            dados = colecao.get(ids=ids, include=["documents", "metadatas"]) if ids else {}
+            ordem = {item_id: n for n, item_id in enumerate(dados.get("ids") or [])}
+            documentos = [dados["documents"][ordem[i]] for i in ids] if ids else []
+            metadados = [dados["metadatas"][ordem[i]] or {} for i in ids] if ids else []
+            self._lexical = (chave, BM25(documentos), documentos, metadados)
+        _, bm25, documentos, metadados = self._lexical
+        return ids, bm25, documentos, metadados
+
+    def _fundir_com_lexical(
+        self,
+        query: str,
+        candidates: list[VectorSearchResult],
+        candidate_limit: int,
+        where: dict[str, Any] | None,
+    ) -> list[VectorSearchResult]:
+        ids, bm25, documentos, metadados = self._indice_lexical(where)
+        lexicos = bm25.ranking(query, candidate_limit)
+        por_id = {candidate.id: candidate for candidate in candidates}
+        for indice in lexicos:
+            por_id.setdefault(
+                ids[indice],
+                VectorSearchResult(
+                    id=ids[indice], text=documentos[indice], metadata=metadados[indice]
+                ),
+            )
+        fusao = rrf([[c.id for c in candidates], [ids[i] for i in lexicos]])
+        return [por_id[item_id] for item_id, _ in fusao[:candidate_limit]]
 
     def retrieve(
         self,
@@ -122,6 +171,10 @@ class Retriever:
             where=where,
         )
         tempos["busca"] = _ms_desde(inicio)
+        if self.busca_hibrida:
+            inicio = time.perf_counter()
+            candidates = self._fundir_com_lexical(query, candidates, candidate_limit, where)
+            tempos["lexical"] = _ms_desde(inicio)
         if not candidates:
             tempos["rerank"] = 0.0
             return Recuperacao(consulta=query, candidatos=[], limit=limit, tempos_ms=tempos)

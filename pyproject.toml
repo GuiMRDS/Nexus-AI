@@ -32,8 +32,9 @@ dependencies = [
 [project.optional-dependencies]
 # Vault e Object Storage, usados no deploy na OCI.
 oci = ["oci"]
-# Gráficos dos relatórios de avaliação (scripts/avaliar.py).
-avaliacao = ["matplotlib>=3.11.2"]
+# Avaliação e experimentos (scripts/avaliar.py, scripts/experimentos/): gráficos e
+# o tokenizer do gpt-oss para estimar tokens de contexto.
+avaliacao = ["matplotlib>=3.11.2", "tiktoken>=0.14.0"]
 
 [project.scripts]
 nexus-ai = "nexus_ai:main"

@@ -7,7 +7,12 @@ from pydantic import ValidationError
 
 from agents.contacts import carregar_contatos
 from agents.validation import RespostaGerada, filtrar_por_relevancia, validar_resposta
-from nexus_ai.config import get_groq_api_key, get_groq_model, get_min_relevance
+from nexus_ai.config import (
+    get_busca_hibrida,
+    get_groq_api_key,
+    get_groq_model,
+    get_min_relevance,
+)
 from nexus_ai.schemas import AgentResponse, Diagnostico, Fonte, MotivoFallback, Turno
 from processing.retrieval import (
     Recuperacao,
@@ -75,7 +80,7 @@ def get_agent():
 @lru_cache(maxsize=1)
 def get_retriever() -> Retriever:
     """Carrega os modelos de embeddings e reranqueamento uma única vez."""
-    return Retriever()
+    return Retriever(busca_hibrida=get_busca_hibrida())
 
 
 def _fonte(passage: RetrievedPassage) -> Fonte:

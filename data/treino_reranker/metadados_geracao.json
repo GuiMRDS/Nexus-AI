@@ -1,0 +1,165 @@
+{
+  "gerado_em": "2026-12-16T15:24:32-03:00",
+  "commit": "dee379f",
+  "modelo": "qwen/qwen3.8-27b",
+  "temperatura": 0.7,
+  "prompt": {
+    "arquivo": "gerar_perguntas_v1.md",
+    "sha256": "6af4628c4236"
+  },
+  "secoes": 63,
+  "contagem": {
+    "geradas": 153,
+    "sem_resposta_literal": 0,
+    "duplicadas": 0,
+    "vazamento": 29,
+    "aceitas": 124,
+    "exemplos_vazamento": [
+      {
+        "pergunta": "Quanto custa o plano Pro por mês?",
+        "parecida_com": "Quanto custa o plano Pro por um ano inteiro?",
+        "cosseno": 0.878
+      },
+      {
+        "pergunta": "Qual o limite de projetos ativos no plano gratuito?",
+        "parecida_com": "Quantos projetos ativos posso ter no plano Gratuito?",
+        "cosseno": 0.887
+      },
+      {
+        "pergunta": "Em quanto tempo o suporte responde pela primeira vez no plano Empresarial?",
+        "parecida_com": "Qual é o prazo de primeira resposta do suporte no plano Empresarial?",
+        "cosseno": 0.889
+      },
+      {
+        "pergunta": "Tem exportação de CSV no plano Pro?",
+        "parecida_com": "Ele permite exportar para CSV?",
+        "cosseno": 0.926
+      },
+      {
+        "pergunta": "O que deve constar em uma versão real da política de privacidade?",
+        "parecida_com": "Qual é a versão da política de privacidade?",
+        "cosseno": 0.923
+      },
+      {
+        "pergunta": "O que o Nexus_IA é, em termos de tipo de plataforma?",
+        "parecida_com": "O que é o Nexus_IA?",
+        "cosseno": 0.933
+      },
+      {
+        "pergunta": "O plano Pro permite criar quantos projetos?",
+        "parecida_com": "O plano Pro tem limite de projetos ativos?",
+        "cosseno": 0.853
+      },
+      {
+        "pergunta": "Quantos projetos ativos posso ter no plano grátis?",
+        "parecida_com": "Quantos projetos ativos posso ter no plano Gratuito?",
+        "cosseno": 0.986
+      },
+      {
+        "pergunta": "Em quanto tempo posso pedir reembolso?",
+        "parecida_com": "Em quantos dias posso pedir reembolso?",
+        "cosseno": 0.955
+      },
+      {
+        "pergunta": "Em quais situações a minha conta pode ser suspensa ou encerrada?",
+        "parecida_com": "Em que situações uma conta pode ser suspensa ou encerrada?",
+        "cosseno": 0.958
+      },
+      {
+        "pergunta": "Pra quem o Nexus_IA foi pensado?",
+        "parecida_com": "O que é o Nexus_IA?",
+        "cosseno": 0.852
+      },
+      {
+        "pergunta": "Pra que serve o Nexus_IA exatamente?",
+        "parecida_com": "O que é o Nexus_IA?",
+        "cosseno": 0.927
+      },
+      {
+        "pergunta": "Tem limite de projetos ativos?",
+        "parecida_com": "O plano Pro tem limite de projetos ativos?",
+        "cosseno": 0.87
+      },
+      {
+        "pergunta": "Em quais planos consigo exportar meus dados em CSV?",
+        "parecida_com": "Quais planos permitem exportar dados para CSV?",
+        "cosseno": 0.963
+      },
+      {
+        "pergunta": "Qual o limite de projetos no plano Gratuito?",
+        "parecida_com": "Quantos projetos ativos posso ter no plano Gratuito?",
+        "cosseno": 0.878
+      },
+      {
+        "pergunta": "Os projetos são limitados no plano Pro?",
+        "parecida_com": "O plano Pro tem limite de projetos ativos?",
+        "cosseno": 0.912
+      },
+      {
+        "pergunta": "O que é o Nexus_IA?",
+        "parecida_com": "O que é o Nexus_IA?",
+        "cosseno": 1.0
+      },
+      {
+        "pergunta": "Para que foi criado o Nexus_IA?",
+        "parecida_com": "O que é o Nexus_IA?",
+        "cosseno": 0.887
+      },
+      {
+        "pergunta": "Quanto custa usar o plano gratuito?",
+        "parecida_com": "O plano Gratuito tem algum custo?",
+        "cosseno": 0.898
+      },
+      {
+        "pergunta": "O plano grátis é realmente sem cobrança?",
+        "parecida_com": "O plano Gratuito tem algum custo?",
+        "cosseno": 0.864
+      },
+      {
+        "pergunta": "Tem alguma taxa mensal no plano Gratuito?",
+        "parecida_com": "O plano Gratuito tem algum custo?",
+        "cosseno": 0.9
+      },
+      {
+        "pergunta": "Quantos projetos dá pra ter no plano de graça?",
+        "parecida_com": "Quantos projetos ativos posso ter no plano Gratuito?",
+        "cosseno": 0.959
+      },
+      {
+        "pergunta": "Qual o limite de membros no plano Gratuito?",
+        "parecida_com": "Qual é o limite de membros do plano Gratuito?",
+        "cosseno": 0.963
+      },
+      {
+        "pergunta": "Quanto custa a mensalidade do plano Pro?",
+        "parecida_com": "Quanto custa o plano Pro?",
+        "cosseno": 0.979
+      },
+      {
+        "pergunta": "O plano gratuito permite exportar para CSV?",
+        "parecida_com": "Ele permite exportar para CSV?",
+        "cosseno": 0.89
+      },
+      {
+        "pergunta": "E se eu esquecer minha senha, como faço pra recuperar?",
+        "parecida_com": "Esqueci minha senha. O que eu faço?",
+        "cosseno": 0.869
+      },
+      {
+        "pergunta": "Quanto tempo o suporte demora pra responder no plano Gratuito?",
+        "parecida_com": "Qual o prazo de resposta do suporte para quem usa o plano Gratuito?",
+        "cosseno": 0.856
+      },
+      {
+        "pergunta": "Quantos dias eu tenho pra pedir reembolso?",
+        "parecida_com": "Em quantos dias posso pedir reembolso?",
+        "cosseno": 0.985
+      },
+      {
+        "pergunta": "Consigo contratar o Nexus_IA agora?",
+        "parecida_com": "O Nexus_IA já está disponível para contratação?",
+        "cosseno": 0.943
+      }
+    ]
+  }
+}

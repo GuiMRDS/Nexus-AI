@@ -36,3 +36,9 @@ models/
 Thumbs.db
 # Node (ESLint e Prettier do chat web)
 node_modules/
+
+# Índices dos experimentos de recuperação (scripts/experimentos/)
+data/experimentos/
+
+# Pesos de modelos ajustados localmente (reranker da fase 2)
+data/modelos/

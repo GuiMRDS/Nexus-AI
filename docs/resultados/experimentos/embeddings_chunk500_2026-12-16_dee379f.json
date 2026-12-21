@@ -1,0 +1,69 @@
+{
+  "metadados": {
+    "data": "2026-12-16",
+    "gerado_em": "2026-12-16T15:23:10-03:00",
+    "commit": "dee379f",
+    "rotulo": null,
+    "modo": "experimento:embeddings_chunk500",
+    "modelo": null,
+    "configuracao": {
+      "NEXUS_MIN_RELEVANCE": -3.5,
+      "NEXUS_RERANKER_MODEL": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+      "max_chars": 500
+    },
+    "dataset": {
+      "arquivo": "perguntas.jsonl",
+      "sha256": "8153cb9753c9",
+      "casos": 99
+    },
+    "indice": null,
+    "juiz": null
+  },
+  "linhas": [
+    {
+      "modelo": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "dimensao": 384,
+      "max_tokens": 128,
+      "trechos_truncados": 0.0563,
+      "segundos_indexacao": 16.8,
+      "embedding_consulta_p50_ms": 18.6,
+      "embedding_consulta_p95_ms": 36.7,
+      "recall@5_vetorial": 0.9231,
+      "recall@20": 0.9846,
+      "ndcg@5_vetorial": 0.5938,
+      "recall@5": 0.9692,
+      "mrr": 0.8612,
+      "ndcg@5": 0.8024
+    },
+    {
+      "modelo": "intfloat/multilingual-e5-small",
+      "dimensao": 384,
+      "max_tokens": 512,
+      "trechos_truncados": 0.0,
+      "segundos_indexacao": 9.3,
+      "embedding_consulta_p50_ms": 20.7,
+      "embedding_consulta_p95_ms": 80.4,
+      "recall@5_vetorial": 0.9231,
+      "recall@20": 0.9846,
+      "ndcg@5_vetorial": 0.6578,
+      "recall@5": 0.9538,
+      "mrr": 0.8434,
+      "ndcg@5": 0.7888
+    },
+    {
+      "modelo": "consulta intfloat/multilingual-e5-small × índice sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "dimensao": 384,
+      "max_tokens": 512,
+      "trechos_truncados": null,
+      "segundos_indexacao": null,
+      "embedding_consulta_p50_ms": 17.9,
+      "embedding_consulta_p95_ms": 36.1,
+      "recall@5_vetorial": 0.5231,
+      "recall@20": 0.7385,
+      "ndcg@5_vetorial": 0.1957,
+      "recall@5": 0.6923,
+      "mrr": 0.6326,
+      "ndcg@5": 0.5872
+    }
+  ]
+}

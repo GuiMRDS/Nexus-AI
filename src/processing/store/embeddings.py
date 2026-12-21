@@ -7,6 +7,14 @@ from typing import Any
 
 DEFAULT_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
+# Prefixos (consulta, documento) que alguns modelos exigem por terem sido
+# treinados assim. Sem eles, o e5 perde qualidade de forma silenciosa.
+PREFIXOS: dict[str, tuple[str, str]] = {
+    "intfloat/multilingual-e5-small": ("query: ", "passage: "),
+    "intfloat/multilingual-e5-base": ("query: ", "passage: "),
+    "intfloat/multilingual-e5-large": ("query: ", "passage: "),
+}
+
 
 class EmbeddingService:
     """Carrega um modelo multilíngue e gera embeddings normalizados."""
@@ -18,6 +26,7 @@ class EmbeddingService:
     ) -> None:
         self.model_name = model_name or os.getenv("NEXUS_EMBEDDING_MODEL") or DEFAULT_MODEL_NAME
         self._model = model
+        self.prefixo_consulta, self.prefixo_documento = PREFIXOS.get(self.model_name, ("", ""))
 
     def _get_model(self) -> Any:
         """Carrega o modelo somente quando necessário."""
@@ -56,7 +65,7 @@ class EmbeddingService:
         texts: list[str],
     ) -> list[list[float]]:
         """Gera embeddings para os chunks dos documentos."""
-        return self._encode(texts)
+        return self._encode([f"{self.prefixo_documento}{text}" for text in texts])
 
     def encode_query(self, query: str) -> list[float]:
         """Gera o embedding de uma consulta."""
@@ -65,4 +74,4 @@ class EmbeddingService:
         if not query:
             raise ValueError("A consulta não pode estar vazia.")
 
-        return self._encode([query])[0]
+        return self._encode([f"{self.prefixo_consulta}{query}"])[0]
