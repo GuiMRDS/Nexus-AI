@@ -43,6 +43,7 @@ A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidat
   - saída estruturada do LLM em modo strict (formato inválido conta como falha e é gerado de novo);
   - validação determinística das citações e dos números (preços, prazos, limites);
   - uma nova tentativa quando a validação falha, e depois fallback.
+- **Contas sem afrouxar a validação (`NEXUS_CALCULADORA_CADEIA`):** o LLM declara as expressões das contas que fez (diferenças, totais anuais), o código as refaz e o resultado só é aceito se todos os operandos estiverem nos trechos citados.
 - **Agente com ferramentas (opcional, `NEXUS_AGENTE_FERRAMENTAS`):** busca por área, calculadora segura (sem `eval`) cujos resultados entram na validação como números derivados, e consulta de contatos; com limite de passos, tempo e tokens, e nova tentativa com backoff para 429/5xx.
 - **Observabilidade:** um span por estágio (recuperação, rerank, cada chamada ao LLM, cada ferramenta, validação) com tokens, custo, scores e tentativas; `trace_id` na resposta e no SQLite, página `/trace` no painel, exportação opcional para OpenTelemetry e logs JSON sem dados sensíveis.
 - **Fontes rastreáveis:** arquivo, seção, página/linhas, área e data de atualização vêm dos metadados reais, nunca do texto do modelo.
@@ -54,7 +55,8 @@ A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidat
   - feedback 👍/👎 com motivos;
   - tema claro/escuro e painel de qualidade, com custo do LLM, tokens e economia dos fallbacks.
 - **Avaliação mensurável:** 99 casos rotulados em 7 categorias, com métricas separadas de recuperação (recall@k, MRR, nDCG), geração, alucinação e operação (latência por etapa, tokens e custo), e relatórios versionados em [`docs/resultados/`](docs/resultados/).
-- **Manutenção contínua:** sincronização incremental do índice, curadoria de documentos, métricas de qualidade e avaliação comparativa de modelos.
+- **Experimentos de ML reprodutíveis:** ablação de chunk/top-k/reranker, comparação de embeddings, busca híbrida BM25 + vetorial (RRF) e ajuste fino do reranker com perguntas sintéticas, cada um com script, relatório, explicação em [`docs/ml.md`](docs/ml.md) e decisão registrada em [`docs/adr/`](docs/adr/).
+- **Manutenção contínua:** sincronização incremental do índice, curadoria de documentos, métricas de qualidade, orçamento diário de custo e avaliação comparativa de modelos.
 - **Deploy preparado para a Oracle Cloud (ainda não executado):** Dockerfile arm64, Compose, Caddy (HTTPS), OCI Vault, Object Storage e workflow do GitHub Actions. Nada disso foi testado numa VM real.
 
 ## 🧭 Como funciona
@@ -73,13 +75,17 @@ A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidat
         ▼                                   score ≥ NEXUS_MIN_RELEVANCE? ── não ─▶ fallback
  chunks (≤ 1000 caracteres, 100 de                          │ sim                 (contatos)
  sobreposição, sem cruzar páginas)                          ▼
-        │                                    LLM na Groq (saída estruturada)
-        ▼                                                   │
- embeddings + metadados ──▶ ChromaDB                        ▼
+        │                                    LLM na Groq (saída estruturada;
+        ▼                                     contas declaradas em `calculos`)
+ embeddings + metadados ──▶ ChromaDB                        │
+                                                            ▼
                                              validação de citações e números
+                                             (contas refeitas pelo código)
                                               ├─ falhou → gera de novo 1× → fallback
                                               └─ ok → fontes dos metadados + formatação
 ```
+
+Com `NEXUS_AGENTE_FERRAMENTAS=1`, a etapa do LLM vira um laço em que o modelo escolhe ferramentas (`buscar_documentos`, `calcular`, `consultar_contato`, `responder`), com limite de passos, tempo e tokens; a validação e o fallback são os mesmos. Cada consulta gera um trace com um span por estágio.
 
 ## 🛠️ Tecnologias
 
@@ -90,8 +96,10 @@ A v0.2 mediu só a recuperação. A v0.4 não mudou o padrão: o melhor candidat
 | LLM | Groq via LangChain (`create_agent` + `langchain-groq`), modelo padrão `openai/gpt-oss-120b` |
 | Recuperação | Sentence Transformers (embeddings e cross-encoder), ChromaDB |
 | Extração | pypdf, pytesseract + pdf2image, python-docx, openpyxl, python-pptx, BeautifulSoup |
-| Dados e validação | Pydantic, SQLite (monitoramento) |
-| Testes | pytest, httpx |
+| Dados e validação | Pydantic, SQLite (monitoramento e traces) |
+| Observabilidade | Spans próprios com `trace_id`, OpenTelemetry opcional (extra `observabilidade`), logs JSON |
+| Avaliação e experimentos | BM25 próprio, PyTorch (ajuste do cross-encoder), matplotlib e tiktoken (extra `avaliacao`) |
+| Testes e qualidade | pytest, httpx, ruff, ESLint, Prettier |
 | Infraestrutura | Docker, Docker Compose, Caddy, Oracle Cloud (OCIR, Compute A1, Vault, Object Storage), GitHub Actions |
 
 ## 📁 Estrutura
@@ -109,17 +117,23 @@ Nexus-AI/
 │   │   ├── 06_plano_coleta_organizacao.md # fora do índice
 │   │   └── 07_contatos_areas.md           # usado no fallback
 │   ├── avaliacao/perguntas.jsonl          # conjunto de avaliação (99 casos)
+│   ├── treino_reranker/        # perguntas sintéticas e pares do ajuste do reranker
 │   ├── vector_store/           # índice ChromaDB + manifest.json (gerado, fora do Git)
 │   └── monitoring/nexus.db     # interações e feedback (gerado, fora do Git)
 ├── src/
-│   ├── agents/                 # agente, validação, contatos, formatação
-│   ├── nexus_ai/               # API, config, schemas, monitoramento, OCI, chat web
+│   ├── agents/                 # cadeia, agente com ferramentas, calculadora, validação, contatos
+│   ├── nexus_ai/               # API, config, schemas, monitoramento, tracing, logs, OCI, chat web
 │   ├── processing/             # extração, limpeza, chunking, recuperação
 │   │   └── store/              # embeddings, ChromaDB, reranker, indexação, sync
-│   └── maintenance/            # curadoria, avaliação, LLM-juiz e relatórios
+│   └── maintenance/            # curadoria, avaliação, LLM-juiz, relatórios, experimentos
 ├── scripts/                    # CLIs de indexação, sync, curadoria, qualidade, avaliação
-├── tests/                      # 130 testes (pytest)
-├── docs/resultados/            # relatórios de avaliação (JSON, Markdown, curva do limiar)
+│   └── experimentos/           # ablação, embeddings, busca híbrida, ajuste do reranker
+├── tests/                      # testes (pytest; LLM, modelos e coleções falsos)
+├── docs/
+│   ├── resultados/             # relatórios de avaliação (JSON, Markdown, curva do limiar)
+│   ├── adr/                    # decisões de arquitetura (ADRs)
+│   ├── ml.md                   # conceitos e conclusões dos experimentos
+│   └── artigo-rascunho.md      # rascunho de artigo sobre a validação numérica
 ├── deploy/                     # compose, Caddyfile, cloud-init e guia da OCI
 ├── Dockerfile
 └── .github/workflows/deploy.yml
@@ -191,7 +205,8 @@ curl -X POST http://localhost:8000/api/v1/perguntar \
   "usou_rag": true,
   "encontrou_resposta": true,
   "resposta_formatada": "R$ 79,90 por organização/mês ...\n\n**Fontes**\n1. 02_faq_suporte.md — Qual é o preço do plano Pro? · atualizado em 2026-10-21",
-  "interacao_id": "3f2c..."
+  "interacao_id": "3f2c...",
+  "trace_id": "9a41..."
 }
 ```
 
@@ -221,6 +236,8 @@ Erros de configuração (ex.: sem chave da Groq) devolvem `503`, e falhas do pro
 | Curadoria | `uv run python scripts/curadoria.py [--prazo-dias 90] [--json]` | Cruza `05_inventario_documental.csv` com os arquivos e lista as pendências por responsável. Sai com código 1 quando há pendências |
 | Qualidade | `uv run python scripts/relatorio_qualidade.py [--dias 30] [--json]` | Mesmas métricas de `/api/v1/metricas`, no terminal |
 | Avaliar o agente | `uv run --extra avaliacao python scripts/avaliar.py [--sem-llm] [--juiz] [--limiar -3.5]` | Mede recuperação, geração, alucinação e operação no conjunto de avaliação e grava JSON, Markdown e a curva do limiar em `docs/resultados/` (veja [Avaliação](#-avaliação)) |
+| Experimentos | `uv run --extra avaliacao python scripts/experimentos/<script>.py` | `ablacao.py`, `embeddings.py [--chunk 500]`, `busca_hibrida.py`, `reranker_gerar_perguntas.py` (chama a Groq) e `reranker_ajuste.py`; relatórios em `docs/resultados/experimentos/` |
+| Ver um trace | `GET /trace?id=<interacao_id>` | Linha do tempo dos estágios de uma consulta, com tokens, custo, scores e ferramentas |
 | Avaliar modelos | `uv run python scripts/avaliar_modelos.py --modelos <atual> <candidato>` | Roda `data/avaliacao/perguntas.jsonl` com cada modelo e só aprova o candidato se ele não piorar cobertura, conteúdo e respostas fora do escopo, e não tiver erros. Salva o relatório em `data/avaliacao/resultados/` |
 
 **Ciclo de melhoria:**
@@ -297,6 +314,7 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `1`/`true`/`sim` funde a busca vetorial com o BM25 (Reciprocal Rank Fusion) antes do reranker. Desligada porque não melhorou o recall@5 ([docs/ml.md](docs/ml.md)) |
+| `NEXUS_CALCULADORA_CADEIA` | desligada | `1`/`true`/`sim` pede ao LLM as expressões das contas em `calculos`; o código as refaz e aceita o resultado como número derivado só se os operandos estiverem nos trechos ([ADR 0009](docs/adr/0009-calculadora-na-cadeia.md)) |
 | `NEXUS_AGENTE_FERRAMENTAS` | desligado | `1`/`true`/`sim` troca a cadeia fixa pelo agente com ferramentas (busca por área, calculadora, contatos). Desligado porque, na avaliação completa, a cobertura subiu de 85,9% para 88,9%, mas o custo por consulta subiu 47% ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)) |
 | `NEXUS_AGENTE_MAX_PASSOS` | `5` | Máximo de chamadas ao LLM por consulta no agente com ferramentas |
 | `NEXUS_AGENTE_TIMEOUT_S` | `60` | Tempo máximo de uma consulta no agente com ferramentas |
@@ -330,7 +348,7 @@ Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos e
 uv run pytest
 ```
 
-São 130 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, recuperação, validação, agente (com LLM falso), API, monitoramento, sincronização, curadoria, avaliação e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
+São 214 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, BM25, recuperação, validação, calculadora, cadeia e agente com ferramentas (com LLM falso), tracing, logs, API, monitoramento, sincronização, curadoria, avaliação, experimentos e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
 O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
 
@@ -352,7 +370,9 @@ npm run format   # aplica a formatação
 - Nenhum limiar de relevância separa as perguntas limítrofes e adversariais das respondíveis (os scores se sobrepõem de -5,8 a 7,6); elas chegam ao LLM, que é a segunda barreira (`encontrou_resposta=false`).
 - A busca com a pergunta anterior só acontece quando a primeira não passa no limiar: numa troca de assunto ela pode trazer trechos do assunto antigo, e numa continuação ambígua a primeira busca pode passar com trechos errados.
 - Os contatos viram um único trecho com a tabela inteira, e perguntas como "e-mail do comercial" não o trazem para o top 5.
-- A validação numérica pode rejeitar respostas corretas que façam cálculos (ex.: a diferença entre dois preços).
+- Sem `NEXUS_CALCULADORA_CADEIA`, a validação numérica rejeita respostas corretas que façam cálculos (ex.: a diferença entre dois preços).
+- A validação só confere números: uma afirmação sem número deduzida pelo modelo passa por ela (os 2 falsos positivos da avaliação são desse tipo).
+- As avaliações usam o plano gratuito da Groq (100 requisições por dia, limite de tokens por minuto): uma rodada completa pode levar mais de um dia, e a latência medida inclui as esperas por 429.
 - O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina normalmente e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM não têm os tokens registrados.
 - O índice e o monitoramento são locais (um único processo e um único worker). Para escalar horizontalmente, seria preciso um banco vetorial e um banco de monitoramento compartilhados.
 

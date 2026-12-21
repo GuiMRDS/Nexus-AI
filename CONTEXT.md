@@ -154,6 +154,8 @@ Função: `executar_agente(pergunta, historico)` em `src/agents/agent.py`.
 6. **Fontes:** montadas pelo código a partir dos metadados dos trechos citados, sem duplicatas: `arquivo`, `secao`, `localizacao` ("página 2", "linhas 2-5"…), `area` e `atualizado_em` (AAAA-MM-DD de `file_modified_at`).
 7. **API:** registra a interação (com `trace_id` e os spans), adiciona `resposta_formatada` (`formatting.py`: `chat` = Markdown com "**Fontes**"; `email` = saudação e assinatura; `texto` = sem Markdown) e o `interacao_id`.
 
+**Calculadora na cadeia** (`NEXUS_CALCULADORA_CADEIA`, ADR 0009): o schema vira `RespostaComCalculos`, com `calculos: list[str]` (obrigatório no modo strict, vazio se não houve conta), e o prompt pede a expressão de cada valor calculado. Em `_validar`, `calculos_da_resposta` refaz cada expressão com `ferramentas.calcular` e passa os resultados a `validar_resposta` como números derivados, com a mesma regra do agente (operandos nos trechos citados, na pergunta, em outra conta aceita ou 1/12/100). Uma expressão recusada pela calculadora só é apontada na nova tentativa quando a validação já falhou. As contas aparecem em `Diagnostico.ferramentas` como `calcular`.
+
 **Agente com ferramentas** (`NEXUS_AGENTE_FERRAMENTAS`, desligado por padrão; `agents/agente_ferramentas.py`):
 - Os passos 1 e 2 são os mesmos: sem trecho acima do limiar, fallback sem chamar o LLM.
 - Depois, o `ChatGroq` com `bind_tools(..., tool_choice="required")` chama uma ferramenta por passo: `buscar_documentos(consulta, area?)` (o mesmo `Retriever`, com `where={"category": area}` e o mesmo limiar; os trechos novos continuam a numeração `[Documento N]`), `calcular(expressao)` (aritmética com `ast`, só números e `+ - * / **`, porcentagem vira `/100`, sem `eval`), `consultar_contato(area)` (a linha de `07_contatos_areas.md` vira um trecho citável) e `responder(...)` (mesmo schema de `RespostaGerada`).
@@ -237,6 +239,7 @@ O `.env` é carregado em `nexus_ai/config.py` com `load_dotenv()`.
 | `NEXUS_ORCAMENTO_DIARIO_USD` | — (desativado; zero também desativa) | `config.get_orcamento_diario_usd` → `api._orcamento_esgotado` |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | `config.get_min_relevance` |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `config.get_busca_hibrida` → `agent.get_retriever` → `Retriever(busca_hibrida=...)` |
+| `NEXUS_CALCULADORA_CADEIA` | desligada | `config.get_calculadora_cadeia` → `agent.esquema_resposta` (schema `RespostaComCalculos`) e `agent._validar` (`calculos_da_resposta`) |
 | `NEXUS_AGENTE_FERRAMENTAS` | desligado | `config.get_agente_ferramentas` → `agent.executar_agente` (escolhe a cadeia ou `agente_ferramentas`) |
 | `NEXUS_AGENTE_MAX_PASSOS` / `NEXUS_AGENTE_TIMEOUT_S` / `NEXUS_AGENTE_ORCAMENTO_TOKENS` | `5` / `60` / `12000` | `config.get_agente_*` → `agente_ferramentas.executar_agente_ferramentas` |
 | `NEXUS_LLM_TIMEOUT_S` | `30` | `config.get_llm_timeout_s` → `agente_ferramentas.get_llm_ferramentas` (timeout do `ChatGroq`) |
