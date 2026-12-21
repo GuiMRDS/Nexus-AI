@@ -1,7 +1,7 @@
 # Como impedi meu RAG de inventar preços
 
 > Rascunho para o TabNews. Todos os números saem dos relatórios em `docs/resultados/`
-> do repositório; os marcados com **[PENDENTE]** esperam a avaliação do agente com ferramentas.
+> do repositório (linha de base `2026-12-16_2832fbd`, agente `2026-12-21_f6b43aa`).
 
 Montei um assistente de atendimento com RAG para um SaaS fictício, o Nexus_IA: planos,
 preços, FAQ, política de privacidade e termos de uso. A parte de "achar o documento certo" foi
@@ -85,7 +85,7 @@ exatamente por aí que o preço inventado volta.
 
 ## A solução: uma calculadora que a validação entende
 
-Na fase seguinte o assistente virou um agente com ferramentas, e uma delas é `calcular`.
+Na fase seguinte o assistente ganhou um modo agente com ferramentas, e uma delas é `calcular`.
 Ela não usa `eval`: a expressão vira uma árvore com o módulo `ast`, e só números e `+ - * / **`
 e parênteses são aceitos. Nome, chamada de função, atributo ou expoente gigante são recusados.
 
@@ -99,12 +99,33 @@ trechos citados, na pergunta, em outra conta já aceita, ou são 1, 12 e 100). E
 
 A regra para os demais números não mudou uma vírgula.
 
-**[PENDENTE]** Resultado na avaliação completa: cobertura de cálculo, cobertura geral,
-rejeição na 1ª tentativa, falsos positivos, respostas com conteúdo proibido e custo por
-consulta, comparados com a linha de base (relatório `docs/resultados/AAAA-MM-DD_<commit>.md`).
+Na avaliação completa com os mesmos 99 casos, comparando com a linha de base:
 
-**[PENDENTE]** Custo: o agente faz mais de uma chamada por consulta; quanto isso custou em
-tokens e em dólares, e se ele virou o padrão ou ficou atrás da flag.
+| Métrica | Sem calculadora | Com o agente e a calculadora |
+| --- | ---: | ---: |
+| Cobertura em cálculo | 37,5% | 62,5% |
+| Cobertura geral | 85,9% | 88,9% |
+| Falsos positivos | 2 de 34 | 2 de 34 |
+| Respostas com conteúdo proibido | 0 | 0 |
+| Fallback por validação | 3,8% | 0,0% |
+
+Os três casos que a validação barrava (`calc-01`, `calc-04`, `calc-05`) passaram, com a conta
+feita pela ferramenta. Os ataques continuaram sem passar.
+
+## E mesmo assim não virou o padrão
+
+O agente decide o que fazer a cada passo, então chama mais o modelo: 1,19 chamada por consulta
+contra 0,83, e quase o dobro de tokens de entrada (1.961 contra 1.087). O custo por consulta
+foi de US$ 0,000440 para US$ 0,000645, 47% a mais.
+
+A regra que eu tinha escrito antes de rodar dizia que o agente só substituía a cadeia se
+cobertura, alucinação **e custo** não piorassem. O custo piorou, então ele ficou atrás de uma
+flag. A próxima versão deve ser mais
+barata: a cadeia fixa devolve a expressão no JSON, e o código calcula, sem laço de agente.
+
+Um detalhe que quase me enganou: a latência p95 do agente deu 31 s. Só que, em 61 casos, ele
+esperou um 429 do limite de tokens por minuto do plano gratuito da Groq. Esse número mede o
+plano, não o agente, e ficou fora da comparação.
 
 ## O que não funcionou (e ficou documentado)
 
@@ -142,4 +163,4 @@ para isso. Barre a pergunta sem contexto antes do LLM, confira cada número da r
 trechos com código e, quando precisar de contas, dê ao modelo uma calculadora cujo resultado a
 validação consiga rastrear até os documentos.
 
-O código, os relatórios e os ADRs estão no repositório: **[link do repositório]**.
+O código, os relatórios e os ADRs estão no repositório: https://github.com/GuiMRDS/Nexus-AI.
