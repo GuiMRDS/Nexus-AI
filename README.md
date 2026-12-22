@@ -320,7 +320,7 @@ No plano gratuito, a Groq limita o `openai/gpt-oss-120b` a 100 requisições por
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo do LLM |
 | `NEXUS_MIN_RELEVANCE` | `-3.5` | Score mínimo do reranker (logit) para um trecho virar contexto |
 | `NEXUS_BUSCA_HIBRIDA` | desligada | `1`/`true`/`sim` funde a busca vetorial com o BM25 (Reciprocal Rank Fusion) antes do reranker. Desligada porque não melhorou o recall@5 ([docs/ml.md](docs/ml.md)) |
-| `NEXUS_CALCULADORA_CADEIA` | `1` | Pede ao LLM as expressões das contas em `calculos`; o código as refaz e aceita o resultado como número derivado só se os operandos estiverem nos trechos. Ligada desde a avaliação completa (cobertura 85,9% → 87,9%, custo +5,2%, [ADR 0009](docs/adr/0009-calculadora-na-cadeia.md)); `0` desliga |
+| `NEXUS_CALCULADORA_CADEIA` | `1` | Pede ao LLM as expressões das contas em `calculos`; o código as refaz e aceita o resultado como número derivado só se os operandos estiverem nos trechos. Ligada desde a avaliação completa (cobertura 85,9% → 87,9%, custo +5,2%, [ADR 0009](docs/adr/0009-calculadora-na-cadeia.md)); na v0.6.1 as constantes 1, 12 e 100 usadas numa conta aceita valem também no texto (cobertura 89,9%); `0` desliga |
 | `NEXUS_AGENTE_FERRAMENTAS` | desligado | `1`/`true`/`sim` troca a cadeia fixa pelo agente com ferramentas (busca por área, calculadora, contatos). Desligado porque, na avaliação completa, a cobertura subiu de 85,9% para 88,9%, mas o custo por consulta subiu 47% ([ADR 0008](docs/adr/0008-agente-com-ferramentas.md)) |
 | `NEXUS_AGENTE_MAX_PASSOS` | `5` | Máximo de chamadas ao LLM por consulta no agente com ferramentas |
 | `NEXUS_AGENTE_TIMEOUT_S` | `60` | Tempo máximo de uma consulta no agente com ferramentas |

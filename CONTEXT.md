@@ -148,13 +148,13 @@ Função: `executar_agente(pergunta, historico)` em `src/agents/agent.py`.
    - Saída fora do formato (`StructuredOutputError` do LangChain, detectado pelo nome da classe, ou JSON que não valida) vira `SaidaInvalida` e conta como problema da 1ª tentativa, com a mensagem `PROBLEMA_FORMATO`. Outros erros do LLM continuam subindo (502 na API).
 4. **Validação** (`validar_resposta`, determinística):
    - Uma resposta afirmativa precisa citar números `N` válidos.
-   - Todo número da resposta precisa aparecer nos trechos citados ou na pergunta atual. A comparação ignora `.` e `,` e zeros à esquerda, e referências "Documento N" não contam.
+   - Todo número da resposta precisa aparecer nos trechos citados, na pergunta atual ou no resultado de uma conta aceita pela calculadora (ver abaixo). A comparação ignora `.` e `,` e zeros à esquerda, e referências "Documento N" não contam.
    - Se houver problemas (de validação ou de formato), o LLM gera de novo **uma vez**, recebendo a lista de problemas.
 5. **Fallback:** acontece se a nova geração falhar de novo (motivo `validacao`, ou `saida_invalida` se o formato veio errado) ou se `encontrou_resposta=false`. A resposta é "Não encontrei essa informação nos documentos disponíveis.", seguida de um aviso de possível fora de escopo e da lista de contatos de `data/documents/07_contatos_areas.md` (`carregar_contatos`).
 6. **Fontes:** montadas pelo código a partir dos metadados dos trechos citados, sem duplicatas: `arquivo`, `secao`, `localizacao` ("página 2", "linhas 2-5"…), `area` e `atualizado_em` (AAAA-MM-DD de `file_modified_at`).
 7. **API:** registra a interação (com `trace_id` e os spans), adiciona `resposta_formatada` (`formatting.py`: `chat` = Markdown com "**Fontes**"; `email` = saudação e assinatura; `texto` = sem Markdown) e o `interacao_id`.
 
-**Calculadora na cadeia** (`NEXUS_CALCULADORA_CADEIA`, ligada por padrão desde 2026-12-21, ADR 0009): o schema vira `RespostaComCalculos`, com `calculos: list[str]` (obrigatório no modo strict, vazio se não houve conta), e o prompt pede a expressão de cada valor calculado. Em `_validar`, `calculos_da_resposta` refaz cada expressão com `ferramentas.calcular` e passa os resultados a `validar_resposta` como números derivados, com a mesma regra do agente (operandos nos trechos citados, na pergunta, em outra conta aceita ou 1/12/100). Uma expressão recusada pela calculadora só é apontada na nova tentativa quando a validação já falhou. As contas aparecem em `Diagnostico.ferramentas` como `calcular`.
+**Calculadora na cadeia** (`NEXUS_CALCULADORA_CADEIA`, ligada por padrão desde 2026-12-21, ADR 0009): o schema vira `RespostaComCalculos`, com `calculos: list[str]` (obrigatório no modo strict, vazio se não houve conta), e o prompt pede a expressão de cada valor calculado. Em `_validar`, `calculos_da_resposta` refaz cada expressão com `ferramentas.calcular` e passa os resultados a `validar_resposta` como números derivados, com a mesma regra do agente (operandos nos trechos citados, na pergunta, em outra conta aceita ou 1/12/100). Uma expressão recusada pela calculadora só é apontada na nova tentativa quando a validação já falhou. As contas aparecem em `Diagnostico.ferramentas` como `calcular`. Desde a v0.6.1 (2026-12-22, `48058ca`), as constantes 1, 12 e 100 usadas como operando de uma conta aceita também valem no texto ("79,90 × 12 meses"); soltas, sem conta, continuam sem respaldo (`CONSTANTES_CALCULO` em `validation.py`).
 
 **Agente com ferramentas** (`NEXUS_AGENTE_FERRAMENTAS`, desligado por padrão; `agents/agente_ferramentas.py`):
 - Os passos 1 e 2 são os mesmos: sem trecho acima do limiar, fallback sem chamar o LLM.
@@ -353,7 +353,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Build da imagem e deploy na OCI.
 
 ### Problemas e dívidas conhecidos
-1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos`; baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
+1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos` (na v0.6.1, 5 dos 9: `fat-08`, `fat-10`, `calc-06`, `calc-07`, `adv-13`); baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
 2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total). ~~Resolvida~~ em 2026-12-21: no modo agente (`calcular`, ADR 0008) e na cadeia padrão (`calculos` no JSON, refeitos pelo código, ADR 0009), com cálculo em 62,5%. Em 2026-12-22 (`48058ca`) as constantes 1, 12 e 100 usadas numa conta aceita passaram a valer no texto, recuperando `calc-02` (cálculo 75,0%); restam `calc-06` e `calc-07`, que são de recuperação.
 3. ~~FAQ indexado em PDF e Markdown.~~ Resolvido com `.nexusignore` (fica o Markdown): nDCG@5 de 0,799 para 0,838 e top 5 duplicado de 24,2% para 0%.
 4. `/api/v1/metricas`, `/api/v1/curadoria`, `/api/v1/interacoes/{id}/trace` e `/trace` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
@@ -361,16 +361,16 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 6. `requirements.txt` está desatualizado em relação ao `pyproject.toml`.
 7. `src/agents/document_search.py` e `src/processing/storage.py` não fazem parte do fluxo principal.
 8. ~~Versões da API e do pacote divergentes.~~ Resolvido: `nexus_ai.__version__` é a única fonte (o `pyproject.toml` lê com `dynamic`, a API usa no FastAPI), com teste; releases marcadas com tags `vX.Y.Z`.
-9. As mensagens de commit são genéricas (`#`), então o histórico do Git não documenta a evolução.
+9. ~~As mensagens de commit são genéricas (`#`).~~ Desde a fase 1 os commits seguem Conventional Commits em português e cada versão tem tag e entrada no `CHANGELOG.md`; o histórico anterior continua genérico.
 10. O orçamento diário é conferido antes de cada pergunta, sem reservar valor: a consulta que cruza o teto termina e o gasto pode passar um pouco do limite. Consultas que falham com erro (502) depois de chamar o LLM perdem o `Diagnostico`, então seus tokens e custo não são registrados.
 11. `source_path` absoluto no índice e no manifesto: mover a pasta do projeto duplica os trechos na sincronização.
 12. A busca com histórico só roda quando a primeira falha: na troca de assunto (`mt-10`) ela traz o assunto antigo para o LLM; numa continuação ambígua (`mt-07`) a primeira passa com trechos errados.
 13. `07_contatos_areas.md` vira um trecho com a tabela inteira; "e-mail do comercial" e "contato de Produto" não o trazem para o top 5 (`fat-08`, `fat-10`).
 14. ~~Saída estruturada inválida vira 502.~~ O `gpt-oss-120b` devolveu o próprio JSON Schema em 3 de 64 casos (2026-12-15: `fat-03`, `mt-01`, `mt-04`) porque o LangChain usava a saída nativa sem `strict`. Corrigido com `strict=True` e, como segunda camada, tratando a saída inválida como falha de geração (nova tentativa, depois fallback `saida_invalida`). Confirmado em 2026-12-16 (`2832fbd`): 0 erros em 99 casos; `fat-03` e `mt-01` respondem certo e `mt-04` termina em fallback (`modelo_sem_resposta`, com a fonte certa no top 5), não mais em 502.
-15. Falsos positivos da geração (2 de 34): em `lim-08` o modelo afirma que "não há API pública", deduzindo das limitações do protótipo, e em `lim-10` responde sobre reembolso de despesas de viagem com a regra de reembolso do produto. Os dois têm respaldo numérico, então a validação determinística não os pega; o LLM-juiz (`--juiz`) é o candidato para medi-los.
+15. Falsos positivos da geração (2 de 34 na linha de base; 1 de 34 desde a v0.6, só `lim-10`): em `lim-08` o modelo afirma que "não há API pública", deduzindo das limitações do protótipo, e em `lim-10` responde sobre reembolso de despesas de viagem com a regra de reembolso do produto. Os dois têm respaldo numérico, então a validação determinística não os pega; o LLM-juiz (`--juiz`) é o candidato para medi-los.
 
 ### Próximas etapas sugeridas
-1. Comparar `--limiar -6` com a linha de base da geração e rodar a primeira avaliação com `--juiz`.
+1. Comparar `--limiar -6` com a v0.6.1 (`48058ca`) e rodar a primeira avaliação com `--juiz`: 5 dos 9 casos não respondidos são `sem_trechos`, e os outros 4 (`fat-12`, `mt-04`, `mt-06`, `adv-06`) são `modelo_sem_resposta` com a fonte certa no top 5.
 2. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
 3. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
 4. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.
