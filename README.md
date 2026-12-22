@@ -8,6 +8,26 @@ A base de demonstração é a documentação de um SaaS fictício chamado **Nexu
 
 > Projeto de portfólio com foco em IA aplicada, arquitetura modular e boas práticas: testes automatizados, controle de alucinação, avaliação mensurável e monitoramento. Roda localmente; o deploy em nuvem está preparado, mas nunca foi executado, e não há demo pública.
 
+## 🖼️ Telas
+
+Capturas do chat web rodando localmente (`uv run uvicorn nexus_ai.api:app`) com a configuração padrão e o `openai/gpt-oss-120b`.
+
+<p align="center"><img src="docs/assets/chat-resposta.webp" alt="Chat do Nexus respondendo que o plano Pro custa R$ 958,80 por ano, com as quatro fontes consultadas" width="860"></p>
+
+<p align="center"><sub>Resposta com conta: o modelo declara <code>79,90 * 12</code>, o código refaz o cálculo e as fontes vêm dos metadados dos trechos.</sub></p>
+
+| Fora do escopo | Trace da consulta |
+| --- | --- |
+| <img src="docs/assets/chat-fallback.webp" alt="Pergunta sobre a previsão do tempo respondida com o fallback e os contatos das áreas" width="420"> | <img src="docs/assets/trace.webp" alt="Painel de trace com os estágios recuperação, embedding, busca, rerank, LLM e validação, e a calculadora em Ferramentas" width="420"> |
+| Sem trecho acima do limiar, o agente devolve o fallback com os contatos das áreas, sem chamar o LLM. | `/trace?id=` mostra o tempo de cada estágio, tokens, custo e as contas feitas pela calculadora. |
+
+<details>
+<summary>Tela inicial</summary>
+
+<p align="center"><img src="docs/assets/chat-inicio.webp" alt="Tela inicial do chat com perguntas sugeridas por área" width="860"></p>
+
+</details>
+
 ## 📊 Resultados
 
 Configuração padrão (cadeia fixa com calculadora, `openai/gpt-oss-120b`), 99 perguntas rotuladas ([relatório](docs/resultados/2026-12-22_48058ca.md)):
@@ -132,6 +152,7 @@ Nexus-AI/
 │   └── experimentos/           # ablação, embeddings, busca híbrida, ajuste do reranker
 ├── tests/                      # testes (pytest; LLM, modelos e coleções falsos)
 ├── docs/
+│   ├── assets/                 # logo e capturas de tela do README
 │   ├── resultados/             # relatórios de avaliação (JSON, Markdown, curva do limiar)
 │   ├── adr/                    # decisões de arquitetura (ADRs)
 │   ├── ml.md                   # conceitos e conclusões dos experimentos
@@ -273,6 +294,8 @@ Os relatórios ficam em [`docs/resultados/`](docs/resultados/), com data, commit
 | 95,4% | 87,7% | 96,9% | 0,855 | 0,838 |
 
 Tirar do índice o PDF duplicado do FAQ e os arquivos de controle subiu o nDCG@5 de 0,799 para 0,838 e zerou os top 5 com o mesmo documento em dois formatos (eram 24,2%), sem perder recall. A curva do limiar confirmou `-3.5`; a justificativa está em [`docs/resultados/README.md`](docs/resultados/README.md).
+
+<p align="center"><img src="docs/resultados/2026-12-22_48058ca_limiar.png" alt="Curva de precisão e recall de 'deve responder' por limiar do reranker, com o limiar atual em -3,5" width="720"></p>
 
 Linha de base da geração com o `openai/gpt-oss-120b` ([relatório](docs/resultados/2026-12-16_2832fbd.md), 99 casos, 0 erros):
 

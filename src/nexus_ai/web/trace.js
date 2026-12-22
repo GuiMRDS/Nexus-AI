@@ -19,7 +19,10 @@
 
   function attrsText(attrs) {
     return Object.entries(attrs || {})
-      .map(([k, v]) => `${k}: ${typeof v === "number" ? fmtMs(v) : v}`)
+      .map(([k, v]) => {
+        if (typeof v !== "number") return `${k}: ${v}`;
+        return `${k}: ${k.startsWith("custo") ? fmtUsd(v) : fmtMs(v)}`;
+      })
       .join("\n");
   }
 

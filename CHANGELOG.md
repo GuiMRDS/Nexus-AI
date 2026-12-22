@@ -107,6 +107,15 @@ explicações em `docs/ml.md` e decisões em `docs/adr/`.
 - README sem frases que sugiram produção: o deploy está preparado, mas nunca foi executado.
 - Rascunho de artigo em `docs/artigo-rascunho.md`.
 
+## v0.6.2 — Telas no README (2026-12-22)
+
+- README ganha a seção Telas, com capturas reais do chat (resposta com conta, fallback fora do
+  escopo, tela inicial) e do painel de trace, e a curva do limiar na seção Avaliação.
+- `/health` devolve a versão (`nexus_ai.__version__`), e a barra lateral do chat passa a
+  mostrá-la no lugar do "v0.2" fixo.
+- Atributos numéricos dos spans guardam 6 casas decimais (antes 4, o que gravava o custo de uma
+  consulta, US$ 0,000817, como 0,0008), e o painel de trace mostra `custo_*` em dólar.
+
 ## v0.6.1 — Constantes de conta aceita no texto (2026-12-22)
 
 - As constantes 1, 12 e 100 usadas como operando de uma conta aceita passam a valer também no
