@@ -12,6 +12,7 @@ Todo número citado no `README.md` do projeto sai de um arquivo desta pasta.
 | [2026-12-16_64fffc3_recuperacao](2026-12-16_64fffc3_recuperacao.md) | `64fffc3` | recuperação | Chunks de 500 caracteres (71 trechos): recall@5 96,9%, MRR 0,861 |
 | [2026-12-17_74dd981](2026-12-17_74dd981.md) | `74dd981` | completo | Chunks de 500: cobertura 84,8% contra 85,9%; troca desfeita (ADR 0001) |
 | [2026-12-21_db7aacd](2026-12-21_db7aacd.md) | `db7aacd` | completo | Calculadora na cadeia (`NEXUS_CALCULADORA_CADEIA=1`): cobertura 87,9%, cálculo 62,5%, 1 falso positivo, US$ 0,000463 por consulta (+5,2%); vira padrão (ADR 0009). Retomada em três blocos |
+| [2026-12-22_48058ca](2026-12-22_48058ca.md) | `48058ca` | completo | Constantes de conta aceita valem no texto: cobertura 89,9%, cálculo 75,0% (`calc-02` recuperado), 1 falso positivo, US$ 0,000462 por consulta; vira padrão (v0.6.1, ADR 0009). Retomada em dois blocos |
 | [2026-12-21_f6b43aa](2026-12-21_f6b43aa.md) | `f6b43aa` | completo | Agente com ferramentas (`NEXUS_AGENTE_FERRAMENTAS=1`): cobertura 88,9%, cálculo 62,5%, US$ 0,000645 por consulta (+47%); fica atrás da flag (ADR 0008). Retomada de uma rodada de 2026-12-18 |
 
 Experimentos da fase 2 (ablação, embeddings, busca híbrida, reranker ajustado) ficam em

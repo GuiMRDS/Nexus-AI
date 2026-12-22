@@ -65,5 +65,12 @@ Caso a caso:
 - A dívida 2 fica resolvida na configuração padrão.
 - Próximo ajuste medido: aceitar no texto as constantes usadas como operando de uma conta
   aceita (resolveria `calc-02`), sem permitir 12 ou 100 soltos em respostas sem conta.
+  Feito na v0.6.1 e medido em [`2026-12-22_48058ca`](../resultados/2026-12-22_48058ca.md):
+  cobertura 87,9% → 89,9%, cálculo 62,5% → 75,0% (`calc-02` recuperado), conteúdo 78,1% →
+  84,4%, falsos positivos 1 → 1, 0 conteúdo proibido, fallback por validação 1,3% → 0%, custo
+  US$ 0,000463 → US$ 0,000462. Também passaram `adv-01` (cobertura) e `fat-11` e `lim-13`
+  (conteúdo); nenhum caso piorou. A latência p95 subiu de 9,4 s para 12,8 s, toda no LLM
+  (p95 8,7 s → 11,7 s) e com p50 menor (7,2 s → 6,1 s): variação da Groq, não do ajuste, que
+  não muda a chamada.
 - `calc-06` e `calc-07` ("qual plano comporta 15 pessoas?") continuam em `sem_trechos`: é um
   problema de recuperação, não de validação.

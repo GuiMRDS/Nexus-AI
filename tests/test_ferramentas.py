@@ -94,3 +94,27 @@ def test_validacao_aceita_total_calculado_e_recusa_numero_inventado():
         resposta="Por ano, o Pro sai R$ 900,00.", encontrou_resposta=True, documentos_citados=[1]
     )
     assert validar_resposta(inventada, trechos, "", [conta]) != []
+
+
+def test_constante_de_conta_aceita_vale_no_texto():
+    trechos = [_passagem("Plano Pro: R$ 79,90 por mês.")]
+    resposta = RespostaGerada(
+        resposta="Em 12 meses, o Pro sai por R$ 958,80.",
+        encontrou_resposta=True,
+        documentos_citados=[1],
+    )
+    assert validar_resposta(resposta, trechos, "", [calcular("79,90 * 12")]) == []
+    # Sem conta, ou com uma conta recusada, o 12 continua sem respaldo.
+    assert validar_resposta(resposta, trechos, "") != []
+    assert validar_resposta(resposta, trechos, "", [calcular("89,90 * 12")]) != []
+
+
+def test_constante_nao_usada_na_conta_continua_sem_respaldo():
+    trechos = [_passagem("Plano Pro: R$ 79,90 por mês e Empresarial R$ 249,90.")]
+    resposta = RespostaGerada(
+        resposta="A diferença é R$ 170,00, ou 100 vezes menos que o anunciado.",
+        encontrou_resposta=True,
+        documentos_citados=[1],
+    )
+    problemas = validar_resposta(resposta, trechos, "", [calcular("249,90 - 79,90")])
+    assert problemas and "100" in problemas[0]

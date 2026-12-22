@@ -107,6 +107,14 @@ explicações em `docs/ml.md` e decisões em `docs/adr/`.
 - README sem frases que sugiram produção: o deploy está preparado, mas nunca foi executado.
 - Rascunho de artigo em `docs/artigo-rascunho.md`.
 
+## v0.6.1 — Constantes de conta aceita no texto (2026-12-22)
+
+- As constantes 1, 12 e 100 usadas como operando de uma conta aceita passam a valer também no
+  texto da resposta ("12 meses"); soltas, sem conta, continuam sem respaldo.
+- Avaliação completa (`docs/resultados/2026-12-22_48058ca.md`): cobertura 87,9% → 89,9%,
+  cálculo 62,5% → 75,0% (`calc-02` recuperado), conteúdo 78,1% → 84,4%, 1 falso positivo,
+  0 conteúdo proibido, fallback por validação 1,3% → 0%; custo US$ 0,000463 → US$ 0,000462.
+
 ## v0.6.0 — Calculadora na cadeia padrão (2026-12-21)
 
 - A saída estruturada ganha `calculos`, com a expressão de cada valor calculado; o código refaz
