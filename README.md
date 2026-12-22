@@ -377,7 +377,7 @@ Passo a passo completo em [`deploy/README.md`](deploy/README.md). Os artefatos e
 uv run pytest
 ```
 
-São 216 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, BM25, recuperação, validação, calculadora, cadeia e agente com ferramentas (com LLM falso), tracing, logs, API, monitoramento, sincronização, curadoria, avaliação, experimentos e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
+São 218 testes cobrindo extração, chunking, embeddings, ChromaDB, reranqueamento, BM25, recuperação, validação, calculadora, cadeia e agente com ferramentas (com LLM falso), tracing, logs, API, monitoramento, sincronização, curadoria, avaliação, experimentos e integração com a OCI (com clientes falsos). Nenhum teste chama a Groq nem baixa modelos, e o monitoramento usa um banco temporário (`tests/conftest.py`).
 
 O código Python é validado com o [ruff](https://docs.astral.sh/ruff/) (regras em `[tool.ruff]` no `pyproject.toml`):
 

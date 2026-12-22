@@ -294,25 +294,31 @@ Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/
 uv run pytest
 ```
 
-São 130 testes em 16 arquivos:
+São 218 testes em 22 arquivos:
 
 | Arquivo | Testes |
 | --- | ---: |
-| api | 22 |
-| config | 17 |
-| avaliacao | 15 |
+| ferramentas | 26 |
+| api | 23 |
+| agente_ferramentas | 18 |
+| config | 18 |
+| agent | 17 |
+| avaliacao | 17 |
+| observabilidade | 12 |
 | retrieval | 9 |
-| agent | 11 |
 | validation | 9 |
 | oci_cloud | 8 |
+| treino_reranker | 8 |
 | contacts_formatting | 7 |
-| sync | 7 |
 | maintenance | 7 |
-| processing | 5 |
+| sync | 7 |
+| lexical | 6 |
+| processing | 6 |
+| embeddings | 5 |
+| experimentos | 4 |
 | document_search | 3 |
-| embeddings | 3 |
+| indexing | 3 |
 | reranker | 3 |
-| indexing | 2 |
 | vector_store | 2 |
 
 Eles usam modelos, coleções e LLM falsos, e nenhum chama a Groq ou baixa modelos. `tests/conftest.py` aponta `NEXUS_MONITORING_DB` para uma pasta temporária.
@@ -324,6 +330,7 @@ Histórico de execuções:
   - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
   - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
 - **2026-12-15:** 130/130 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
+- **2026-12-22:** 218/218 passaram.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.
