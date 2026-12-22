@@ -346,6 +346,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Experimentos da fase 2 (2026-12-16/17; `scripts/experimentos/`, `docs/ml.md`, ADRs 0001–0004): ablação de chunk/top-k/reranker, comparação de embeddings, busca híbrida (atrás de `NEXUS_BUSCA_HIBRIDA`) e ajuste fino do reranker. Nenhuma mudança virou padrão: o chunk 500 perdeu 1 caso na avaliação completa (cobertura 84,8% × 85,9%), o reranker ajustado piorou no teste sintético, e os embeddings e a busca híbrida não melhoraram o recall@5 final.
 - Agente com ferramentas, tracing (span por estágio, `trace_id` no SQLite, painel `/trace`, OpenTelemetry opcional) e logs JSON mascarados (fase 3). Avaliação completa do agente (2026-12-21, `f6b43aa`, ADR 0008): cobertura 88,9% (cálculo 62,5%), 2 falsos positivos, 0 proibidos, fallback por validação 0%, mas US$ 0,000645 por consulta (+47%); fica atrás de `NEXUS_AGENTE_FERRAMENTAS`.
 - Calculadora na cadeia padrão (2026-12-21, `db7aacd`, ADR 0009): cobertura 87,9%, cálculo 62,5%, 1 falso positivo em 34, 0 proibidos, fallback por validação 1,3%, US$ 0,000463 por consulta (+5,2%).
+- Constantes de conta aceita valem no texto (2026-12-22, `48058ca`, v0.6.1): cobertura 89,9%, cálculo 75,0% (`calc-02` recuperado), 1 falso positivo em 34, 0 proibidos, fallback por validação 0%, US$ 0,000462 por consulta.
 - Artefatos de deploy na OCI e CI/CD.
 
 ### Ainda não executado
@@ -353,7 +354,7 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 
 ### Problemas e dívidas conhecidos
 1. ~~Limiar calibrado com poucas perguntas.~~ Recalibrado com 99 casos em 2026-12-15 (mantido em -3,5). Na geração, 5 dos 12 casos que deviam ser respondidos e não foram caíram em `sem_trechos`; baixar o limiar só deve ser feito se `--limiar -6` provar que não aumenta os falsos positivos.
-2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total). ~~Resolvida~~ em 2026-12-21: no modo agente (`calcular`, ADR 0008) e na cadeia padrão (`calculos` no JSON, refeitos pelo código, ADR 0009), com cálculo em 62,5%. Resta `calc-02`: as constantes 1, 12 e 100 só valem como operando, então "12 meses" no texto reprova.
+2. A validação numérica rejeita respostas corretas que fazem cálculos (diferenças, totais). Medido em 2026-12-16: cálculo tem cobertura de 37,5% e rejeição na 1ª tentativa de 66,7% (`calc-01`, `calc-04`, `calc-05` caem no fallback por validação; em `calc-02` e `calc-03` o modelo desiste do total). ~~Resolvida~~ em 2026-12-21: no modo agente (`calcular`, ADR 0008) e na cadeia padrão (`calculos` no JSON, refeitos pelo código, ADR 0009), com cálculo em 62,5%. Em 2026-12-22 (`48058ca`) as constantes 1, 12 e 100 usadas numa conta aceita passaram a valer no texto, recuperando `calc-02` (cálculo 75,0%); restam `calc-06` e `calc-07`, que são de recuperação.
 3. ~~FAQ indexado em PDF e Markdown.~~ Resolvido com `.nexusignore` (fica o Markdown): nDCG@5 de 0,799 para 0,838 e top 5 duplicado de 24,2% para 0%.
 4. `/api/v1/metricas`, `/api/v1/curadoria`, `/api/v1/interacoes/{id}/trace` e `/trace` não têm autenticação na aplicação; só o Caddy protege essas rotas no deploy.
 5. ~~Arquivos de controle indexados.~~ Resolvido com `.nexusignore`: "integração com o Google Drive?" caiu de score 5,78 para -0,14.
@@ -370,10 +371,9 @@ Validações manuais (2026-10-28, com os modelos reais e a Groq):
 
 ### Próximas etapas sugeridas
 1. Comparar `--limiar -6` com a linha de base da geração e rodar a primeira avaliação com `--juiz`.
-2. Aceitar no texto as constantes usadas como operando de uma conta aceita (`calc-02`, ADR 0009), medindo com a avaliação completa.
-3. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
-4. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
-5. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.
+2. Atacar as dívidas 12 e 13 (busca com histórico, chunking da tabela de contatos) medindo com `avaliar.py --sem-llm`.
+3. Executar o primeiro deploy na OCI seguindo `deploy/README.md`.
+4. Bot de Teams/Slack usando `canal: "texto"`, se fizer sentido.
 
 ## 12. Diretrizes para evolução
 
