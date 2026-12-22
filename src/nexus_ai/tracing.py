@@ -38,7 +38,7 @@ def _limpar(atributos: dict[str, Any]) -> dict[str, Atributo]:
         if valor is None:
             continue
         if isinstance(valor, float):
-            valor = round(valor, 4)
+            valor = round(valor, 6)
         elif not isinstance(valor, str | int | bool):
             valor = str(valor)
         limpos[chave] = valor

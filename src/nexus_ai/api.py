@@ -209,7 +209,7 @@ def pagina_trace() -> FileResponse:
 @app.get("/health", tags=["Sistema"])
 def health() -> dict[str, str]:
     """Verifica se a API está no ar sem chamar o provedor de IA."""
-    return {"status": "ok", "service": "nexus-ai"}
+    return {"status": "ok", "service": "nexus-ai", "version": __version__}
 
 
 @app.post(

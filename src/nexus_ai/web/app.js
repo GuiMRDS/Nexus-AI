@@ -47,6 +47,7 @@
     sessionMeta: $("#session-meta"),
     status: $("#status"),
     statusText: $("#status-text"),
+    versao: $("#versao"),
     panel: $("#panel"),
     panelBody: $("#panel-body"),
     miniGap: $("#mini-gap"),
@@ -212,6 +213,8 @@
     try {
       const res = await fetch(API.health, { cache: "no-store" });
       if (!res.ok) throw new Error();
+      const info = await res.json();
+      if (info.version) els.versao.textContent = `RAG · v${info.version}`;
       els.status.className = "status is-live";
       els.statusText.textContent = "API online";
     } catch {

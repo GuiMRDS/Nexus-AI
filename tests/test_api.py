@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import nexus_ai.api as api_module
+from nexus_ai import __version__
 from nexus_ai.api import app
 from nexus_ai.schemas import AgentResponse, Diagnostico, Fonte
 
@@ -13,7 +14,7 @@ client = TestClient(app)
 def test_health_endpoint():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "nexus-ai"}
+    assert response.json() == {"status": "ok", "service": "nexus-ai", "version": __version__}
 
 
 def test_perguntar_resposta_valida(monkeypatch):

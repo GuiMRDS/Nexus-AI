@@ -179,7 +179,7 @@ Rotas (`src/nexus_ai/api.py`; a versão do FastAPI vem de `nexus_ai.__version__`
 | Rota | Comportamento |
 | --- | --- |
 | `GET /` | `web/index.html`. Os estáticos ficam em `/static` |
-| `GET /health` | `{"status":"ok","service":"nexus-ai"}`. Não toca no LLM |
+| `GET /health` | `{"status":"ok","service":"nexus-ai","version":"…"}` (`nexus_ai.__version__`, mostrada na barra lateral do chat). Não toca no LLM |
 | `POST /api/v1/perguntar` | `AskRequest`: `pergunta` 1–4000 caracteres, com espaços removidos; `canal`; `historico` truncado para os 3 últimos `Turno`. `ValueError` vira **503** (configuração) e as demais exceções viram **502**. Erros também são registrados. Com `NEXUS_ORCAMENTO_DIARIO_USD` atingido (`custo_do_dia` ≥ teto), responde `resposta_sem_informacao("orcamento")` sem executar o agente; um valor inválido na variável vira 503 e uma falha ao ler o SQLite é logada e ignorada |
 | `POST /api/v1/feedback` | `positivo`/`negativo` e `motivo` opcional (até 500). Responde 204, ou 404 se a interação não existir. Reenviar substitui o feedback anterior |
 | `GET /api/v1/metricas?dias=` | `MonitoringStore.metricas`, com `dias` entre 1 e 365 |

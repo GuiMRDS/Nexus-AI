@@ -19,7 +19,7 @@ def test_spans_aninhados_com_atributos_e_duracao():
     with iniciar_trace("consulta", modo="cadeia") as trace:
         with span("recuperacao", candidatos=20) as rec:
             registrar_span("rerank", 12.5, modelo="x")
-            rec.definir(score_maximo=4.123456)
+            rec.definir(score_maximo=4.12345678, custo_usd=0.000817234)
         with span("llm"):
             pass
 
@@ -29,7 +29,12 @@ def test_spans_aninhados_com_atributos_e_duracao():
     assert recuperacao["pai"] == raiz["id"] and rerank["pai"] == recuperacao["id"]
     assert llm["pai"] == raiz["id"]
     assert rerank["duracao_ms"] == 12.5
-    assert recuperacao["atributos"] == {"candidatos": 20, "score_maximo": 4.1235}
+    # Seis casas: o custo de uma consulta fica em décimos de milésimo de dólar.
+    assert recuperacao["atributos"] == {
+        "candidatos": 20,
+        "score_maximo": 4.123457,
+        "custo_usd": 0.000817,
+    }
     assert all(s["duracao_ms"] is not None for s in trace.como_lista())
     assert trace_atual() is None
 
