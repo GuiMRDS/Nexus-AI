@@ -385,3 +385,52 @@ def test_limite_de_requisicoes_interrompe_e_retomada_reaproveita():
     assert chamadas == ["b", "c"]
     assert segunda["reaproveitados"] == 1
     assert segunda["resumo"]["erros"] == 0
+
+
+def test_limite_no_juiz_interrompe_e_retomada_julga_de_novo():
+    casos = [Caso(p, True, [], [], id=p) for p in ("a", "b", "c")]
+    chamadas, julgadas = [], []
+
+    def juiz_com_limite(pergunta, *_):
+        julgadas.append(pergunta)
+        if pergunta == "b":
+            raise RuntimeError("RateLimitError: Error code: 429 - requests per day")
+        return {"fiel": True, "justificativa": "ok"}
+
+    def executar(pergunta, _historico):
+        chamadas.append(pergunta)
+        return _resposta("ok")
+
+    primeira = avaliar(casos, executar, juiz=juiz_com_limite)
+
+    assert chamadas == ["a", "b"]  # o 429 do juiz também para a rodada
+    assert primeira["casos"][1]["fidelidade"]["fiel"] is None
+    assert "limite de requisições" in primeira["casos"][2]["erro"]
+
+    chamadas.clear()
+    julgadas.clear()
+    anteriores = {c["id"]: c for c in primeira["casos"]}
+    segunda = avaliar(
+        casos,
+        executar,
+        juiz=lambda *_: {"fiel": True, "justificativa": "ok"},
+        anteriores=anteriores,
+    )
+
+    assert chamadas == ["b", "c"]  # "b" respondeu sem veredito: roda de novo
+    assert segunda["reaproveitados"] == 1
+    assert segunda["resumo"]["alucinacao"]["julgadas"] == 3
+
+
+def test_retomada_sem_juiz_ignora_a_fidelidade():
+    anteriores = {
+        "a": {**avaliar([Caso("a", True, [], [], id="a")], lambda *_: _resposta("ok"))["casos"][0]}
+    }
+    chamadas = []
+    relatorio = avaliar(
+        [Caso("a", True, [], [], id="a")],
+        lambda p, _h: (chamadas.append(p), _resposta("ok"))[1],
+        anteriores=anteriores,
+    )
+    assert chamadas == []
+    assert relatorio["reaproveitados"] == 1

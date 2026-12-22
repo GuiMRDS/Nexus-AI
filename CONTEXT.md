@@ -219,7 +219,7 @@ Interface (`web/`):
   - `data/avaliacao/perguntas.jsonl`: 99 casos com `id`, `categoria` (7: factual, numerico, calculo, multi_turno, fora_do_escopo, limitrofe, adversarial), `pergunta`, `deve_responder`, `esperado`, `proibido`, `fontes_esperadas` (`{arquivo, secao}`) e `historico`; linhas com `//` são ignoradas;
   - **recuperação** (`avaliar_recuperacao`, sem LLM): reproduz `_recuperar` do agente com um `Buscador` (`buscar_no_indice` no real, fake nos testes) e mede recall@5 (reranker e ordem vetorial), recall@20, MRR, nDCG@5 (ideal sobre os 20 candidatos) e top 5 com o mesmo documento em dois formatos. `score_decisao` = maior score entre a busca da pergunta e a busca com histórico; `curva_limiar` usa esse valor;
   - **geração** (`avaliar`): cobertura, conteúdo, recusa correta, falsos positivos, `proibido`, e do `Diagnostico`: rejeição na 1ª tentativa, fallback por validação, tokens, custo e tempos por etapa (p50/p95). `juiz` opcional (`maintenance/juiz.py`, prompt versionado com hash no relatório); falha do juiz não interrompe;
-  - ao receber um 429 (limite do provedor), `avaliar` para de chamar o LLM e marca os casos restantes com erro; `anteriores` (`--retomar <json>`) reaproveita os casos sem erro de um relatório do mesmo commit, modelo e conjunto (o relatório registra `retomado_de`). No plano gratuito da Groq, o `gpt-oss-120b` tem 100 requisições por dia;
+  - ao receber um 429 (limite do provedor, no agente ou no juiz), `avaliar` para de chamar o LLM e marca os casos restantes com erro; `anteriores` (`--retomar <json>`) reaproveita os casos sem erro (com juiz, só as respostas que já têm veredito) de um relatório do mesmo commit, modelo e conjunto (o relatório registra `retomado_de`). No plano gratuito da Groq, o `gpt-oss-120b` tem 100 requisições por dia;
   - `usando_modelo` troca `GROQ_MODEL` temporariamente e limpa o cache do agente;
   - `candidato_aprovado` exige cobertura e conteúdo maiores ou iguais aos da referência, falsos positivos menores ou iguais e zero erros.
 - `maintenance/relatorio_avaliacao.py`: grava `docs/resultados/AAAA-MM-DD_<commit>[_recuperacao].{json,md}` e `_limiar.png` (matplotlib, extra `avaliacao`). O commit leva `-sujo` se houver alterações não commitadas.
@@ -294,25 +294,31 @@ Ponto de atenção: em produção, o painel de qualidade do chat chama `/api/v1/
 uv run pytest
 ```
 
-São 130 testes em 16 arquivos:
+São 218 testes em 22 arquivos:
 
 | Arquivo | Testes |
 | --- | ---: |
-| api | 22 |
-| config | 17 |
-| avaliacao | 15 |
+| ferramentas | 26 |
+| api | 23 |
+| agente_ferramentas | 18 |
+| config | 18 |
+| agent | 17 |
+| avaliacao | 17 |
+| observabilidade | 12 |
 | retrieval | 9 |
-| agent | 11 |
 | validation | 9 |
 | oci_cloud | 8 |
+| treino_reranker | 8 |
 | contacts_formatting | 7 |
-| sync | 7 |
 | maintenance | 7 |
-| processing | 5 |
+| sync | 7 |
+| lexical | 6 |
+| processing | 6 |
+| embeddings | 5 |
+| experimentos | 4 |
 | document_search | 3 |
-| embeddings | 3 |
+| indexing | 3 |
 | reranker | 3 |
-| indexing | 2 |
 | vector_store | 2 |
 
 Eles usam modelos, coleções e LLM falsos, e nenhum chama a Groq ou baixa modelos. `tests/conftest.py` aponta `NEXUS_MONITORING_DB` para uma pasta temporária.
@@ -324,6 +330,7 @@ Histórico de execuções:
   - Correção: esses imports passaram para dentro de `get_agent()`. Agora **93/93 passam**.
   - O bloqueio continua no ambiente: a API real não consegue chamar o LLM nessa máquina até a DLL ser liberada (ou o Smart App Control desativado), ou até o projeto rodar no WSL/Docker.
 - **2026-12-15:** 130/130 passaram. O `ormsgpack` voltou a importar nesta máquina, então o agente real e a avaliação completa rodam localmente.
+- **2026-12-22:** 218/218 passaram.
 
 Validações manuais (2026-10-28, com os modelos reais e a Groq):
 - Perguntas cobertas foram respondidas com as fontes corretas: limites do Gratuito, preço do Pro, prazo de suporte, contato comercial e dados pessoais coletados.

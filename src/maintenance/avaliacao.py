@@ -549,6 +549,20 @@ def _limite_de_taxa(erro: str | None) -> bool:
     return bool(erro) and ("RateLimit" in erro or "Error code: 429" in erro)
 
 
+def _erro_do_juiz(caso: dict[str, Any] | ResultadoCaso) -> str | None:
+    fidelidade = caso.get("fidelidade") if isinstance(caso, dict) else caso.fidelidade
+    return (fidelidade or {}).get("erro")
+
+
+def _reaproveitavel(anterior: dict[str, Any], juiz: Juiz | None) -> bool:
+    """Caso sem erro; com juiz, uma resposta dada também precisa do veredito."""
+    if anterior.get("erro") is not None:
+        return False
+    if juiz is None or not anterior.get("respondeu"):
+        return True
+    return (anterior.get("fidelidade") or {}).get("fiel") is not None
+
+
 def avaliar(
     casos: list[Caso],
     executar: Executor,
@@ -561,7 +575,8 @@ def avaliar(
 
     `anteriores` (id -> caso de um relatório anterior) permite retomar uma
     execução: casos que já rodaram sem erro são reaproveitados e só os demais
-    chamam o LLM. Ao bater no limite de requisições do provedor, os casos
+    chamam o LLM; com juiz, uma resposta sem veredito também roda de novo. Ao
+    bater no limite de requisições do provedor (no agente ou no juiz), os casos
     restantes não são executados e ficam com erro, para a próxima retomada.
     """
     anteriores = anteriores or {}
@@ -570,7 +585,7 @@ def avaliar(
     limite = False
     for caso in casos:
         anterior = anteriores.get(caso.id)
-        if anterior is not None and anterior.get("erro") is None:
+        if anterior is not None and _reaproveitavel(anterior, juiz):
             resultados.append(ResultadoCaso(**anterior))
             reaproveitados += 1
             continue
@@ -593,7 +608,7 @@ def avaliar(
             )
             continue
         resultado = avaliar_caso(caso, executar, juiz, custo)
-        limite = _limite_de_taxa(resultado.erro)
+        limite = _limite_de_taxa(resultado.erro) or _limite_de_taxa(_erro_do_juiz(resultado))
         resultados.append(resultado)
     categorias = list(dict.fromkeys(r.categoria for r in resultados))
     return {
